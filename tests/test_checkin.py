@@ -4,6 +4,7 @@ run evaluate.py.      Run these with:  python -m pytest
 """
 import json
 import re
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -15,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 import evaluate  # noqa: E402
 from checkin import ai, checks, languages, safety, wording  # noqa: E402
 from checkin.engine import CheckIn, load_questions  # noqa: E402
+from checkin.memory import Memory, find_id  # noqa: E402
 
 Q = {q["key"]: q for q in load_questions()}
 
@@ -753,7 +755,7 @@ def test_every_sentence_is_translated():
         need |= {a or b for a, b in re.findall(r"""'([A-Z−][^']*)'|"([A-Z−][^"]*)\"""", page[start.end():end])}
     need |= set(re.findall(r"data-t>([^<]+)<", page)) | set(re.findall(r'data-ta="([^"]+)"', page)) | set(re.findall(r"^  '[\w-]+': '(.+)',$", page, re.M))
     for q in load_questions():
-        need |= {q[k] for k in ("label", "ask", "ask_again", "help", "none", "unit") if q.get(k)}
+        need |= {q[k] for k in ("label", "ask", "ask_again", "ask_more", "follow_up", "help", "none", "unit") if q.get(k)}
         need |= set(q.get("words", {}).values()) | {v for v in q.get("slider", {}).values() if isinstance(v, str)}
     assert len(need) > 90
     for lang in LANGS:
@@ -927,14 +929,432 @@ def test_the_page_can_load_every_language():
     assert set(got) == {"en", *LANGS} and all(got[x]["speech"] for x in got)
 
 
+# ---- remembering patients ---------------------------------------------------
+KNEE = {"mood": 2, "pain": 3, "sleep_hours": 7, "symptoms": "My knee is a bit stiff"}
+
+
+@pytest.fixture
+def memory(tmp_path):
+    return Memory(tmp_path / "patients.db")
+
+
+PASSWORD = "blue-7-test"  # made up, for these tests only
+
+
+def keep(memory, pid, answers):
+    memory.save({"patient": pid, "started_at": "", "finished_at": "", "language": "English", "stage": "done", "stop": None,
+                 "for_care_team": []}, answers, {})
+
+
+def signing_in(memory, *replies):
+    chat = CheckIn(memory=memory, reader=lambda *a: pytest.fail("the AI was called"))
+    chat.start()
+    return chat, [m for text in replies for m in chat.reply(text)]
+
+
+def rows(memory, sql):
+    db = sqlite3.connect(memory.path)
+    found = db.execute(sql).fetchall()
+    db.close()
+    return found
+
+
+def back(memory, answers=KNEE, reader=None, lang="en"):
+    """A patient who has checked in before and has just typed their ID."""
+    pid = memory.create(PASSWORD)
+    memory.set_name(pid, "Rosa")
+    keep(memory, pid, answers)
+    chat = CheckIn(reader=reader or (lambda *a: pytest.fail("the AI was called")), memory=memory, lang=lang)
+    chat.start()
+    chat.reply(pid)
+    return chat, chat.reply(PASSWORD)
+
+
+def test_a_new_patient_gets_an_id_and_is_remembered(memory):
+    chat = CheckIn(reader=stand_in, memory=memory)
+    assert "patient ID" in chat.start()[1] and chat.state()["choices"] == ["Create a patient ID", "Continue as guest"]
+    assert chat.state()["progress"]["at"] == 0
+    chat.reply("Create a patient ID")
+    assert chat.state()["secret"]
+    chat.reply(PASSWORD)
+    said = chat.reply(PASSWORD)
+    assert re.fullmatch(r"P-\d{4}", chat.patient) and chat.patient in said[0] and "call you" in said[1]
+    assert not chat.state()["secret"] and chat.state()["choices"] == ["Skip"]
+    assert chat.reply("rosa") == ["Nice to meet you, Rosa.", Q["mood"]["ask"]]
+    for text in ("Low.", "3", "7", "My knee is a bit stiff.", "no"):
+        chat.reply(text)
+    assert rows(memory, "SELECT * FROM checkins") == []  # nothing is kept until the patient confirms
+    assert chat.reply("Yes") == ["All done, Rosa. Thank you for checking in today."]
+    assert chat.report()["name"] == "Rosa" and chat.report()["patient"] == chat.patient
+    again, said = signing_in(memory, f"it's {chat.patient.lower()}", PASSWORD)
+    assert said == [f"Please type your password for {chat.patient}.", "Welcome back, Rosa.",
+                    "Last time your mood was low. Is it the same today?"]
+    assert again.past == {**KNEE, "anything_else": ""}
+    assert (chat.patient, "done", "symptoms", "My knee is a bit stiff.") in rows(
+        memory, "SELECT patient_id, stage, question, patient_words FROM checkins JOIN answers ON checkin_id = checkins.id")
+
+
+def test_passwords_are_never_kept_or_shown(memory):
+    pid = memory.create(PASSWORD)
+    chat, said = signing_in(memory, pid, "wrong-guess", PASSWORD)
+    new, more = signing_in(memory, "create one", PASSWORD, PASSWORD)
+    shown = json.dumps([chat.state(), new.state(), said, more])
+    assert chat.signed_in and new.signed_in and PASSWORD not in shown and "wrong-guess" not in shown
+    assert PASSWORD.encode() not in memory.path.read_bytes()
+
+
+def test_a_wrong_password_shows_nothing_and_starts_again_after_three(memory):
+    chat, _ = back(memory)
+    pid = chat.patient
+    chat, said = signing_in(memory, pid, "nope", "yes")
+    assert chat.stage == "password" and chat.past == {} and "doesn't match" in said[-1]
+    chat.reply("4821")
+    assert chat.stage == "identify" and chat.patient == "Guest" and not chat.signed_in
+    chat.reply(pid)
+    assert chat.reply("Go back") and chat.stage == "identify"
+
+
+def test_a_new_password_is_checked(memory):
+    chat, said = signing_in(memory, "Create a patient ID", "abc", "abcd", "abce")
+    assert "too short" in said[1] and "didn't match" in said[3] and chat.stage == "new_password"
+    assert rows(memory, "SELECT * FROM patients") == []
+
+
+@pytest.mark.parametrize("replies", [
+    ["Continue as guest"], ["skip"], ["no", "no"], ["Create a patient ID", "Continue as guest"]])
+def test_a_guest_does_the_whole_check_in_and_nothing_is_saved(memory, replies):
+    chat, said = signing_in(memory, *replies)
+    assert "nothing will be saved" in said[-2] and said[-1] == Q["mood"]["ask"]
+    for text in ("Good", "3", "7", "no", "no", "yes"):
+        chat.reply(text)
+    assert chat.stage == "done" and chat.record()["confirmed"] == "Yes" and chat.patient == "Guest"
+    assert rows(memory, "SELECT * FROM patients") == rows(memory, "SELECT * FROM checkins") == []
+
+
+def test_a_guest_who_first_typed_an_id_does_not_see_its_answers(memory):
+    chat, _ = back(memory)
+    guest, said = signing_in(memory, chat.patient, "Continue as guest")
+    assert said[-1] == Q["mood"]["ask"] and guest.patient == "Guest" and guest.past == {}
+
+
+def test_only_signed_in_check_ins_are_written_to_files(memory, tmp_path, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "RECORDS", tmp_path / "records")
+    monkeypatch.setattr(app, "memory", memory)
+
+    def whole(*sign_in):
+        sid = app.start(app.Said())["id"]
+        for text in (*sign_in, "Good", "3", "7", "no", "no", "yes"):
+            s = app.reply(sid, app.Said(text=text))
+        assert s["stage"] == "done"
+        return s
+    assert not whole("Continue as guest")["saved"] and not (tmp_path / "records").exists()
+    assert whole("Create a patient ID", PASSWORD, PASSWORD, "Rosa")["saved"]
+    files = list((tmp_path / "records").iterdir())
+    assert len(files) == 2 and all(PASSWORD not in f.read_text(encoding="utf-8") for f in files)
+
+
+def test_everything_the_same_as_last_time(memory):
+    chat, _ = back(memory)
+    assert "3 out of 10" in chat.reply("yes")[0]
+    assert "7 hours" in chat.reply("still the same")[0]
+    assert "My knee is a bit stiff" in chat.reply("Yes.")[0]
+    assert Q["symptoms"]["ask_more"] in chat.reply("yes it is")[0]
+    chat.reply("no")
+    assert chat.current == "anything_else"
+    chat.reply("no")
+    chat.reply("yes")
+    assert chat.record() == {**KNEE, "confirmed": "Yes"}
+    assert "same as last time" in chat.report()["patient_words"]["pain"]
+
+
+def test_no_asks_the_full_question_and_never_means_no_symptoms(memory):
+    chat, _ = back(memory)
+    assert chat.reply("No")[0].endswith(Q["mood"]["ask"]) and chat.state()["choices"] is None
+    chat.reply("Good")
+    chat.reply("5")  # a new number needs no "no" first
+    chat.reply("no")
+    chat.reply("6")
+    assert chat.reply("no")[0].endswith(Q["symptoms"]["ask"])
+    chat.reply("no")
+    assert chat.record() == {"mood": 4, "pain": 5, "sleep_hours": 6, "symptoms": "", "confirmed": ""}
+
+
+@pytest.mark.parametrize("text", ["Yes, 5", "yes five", "okay 5"])
+def test_yes_with_a_new_number_is_not_the_same(memory, text):
+    chat, _ = back(memory, reader=lambda *a: form(r("pain", 5, text)))
+    chat.reply("yes")
+    chat.reply(text)
+    assert chat.answers["pain"] == 5
+
+
+def test_okay_is_a_mood_and_not_a_yes(memory):
+    chat, _ = back(memory)
+    chat.reply("Okay")
+    assert chat.answers["mood"] == 3
+
+
+def test_yes_and_a_new_symptom_keeps_both(memory):
+    chat, _ = back(memory, {"symptoms": "Sore knee"}, lambda *a: form(r("symptoms", quote="a cough too")))
+    while chat.current != "symptoms":
+        chat.skip()
+    chat.reply("Yes, and a cough too")
+    assert chat.answers["symptoms"] == "Sore knee; a cough too"
+
+
+def test_no_but_a_new_symptom_drops_the_old_one(memory):
+    chat, _ = back(memory, {"symptoms": "Sore knee"}, lambda *a: form(r("symptoms", quote="I have a cough")))
+    while chat.current != "symptoms":
+        chat.skip()
+    chat.reply("No, but I have a cough")
+    assert chat.answers["symptoms"] == "I have a cough"
+
+
+def test_an_outage_keeps_the_follow_up_question(memory):
+    def down(*a):
+        raise ai.AIError("no connection")
+    chat, _ = back(memory, reader=down)
+    chat.reply("a little different I think")
+    assert chat.asked_as == "follow_up"
+    chat.reply("yes")
+    assert chat.answers["mood"] == 2
+
+
+def test_nothing_to_follow_up_on(memory):
+    _, said = back(memory, {"pain": 0, "symptoms": ""})
+    assert said[1] == Q["mood"]["ask"]  # skipped last time
+    chat, _ = back(memory, {"pain": 0, "symptoms": ""})
+    assert "0 out of 10" in chat.reply("Good")[0]
+    chat.reply("yes")
+    assert chat.reply("7")[0].endswith(Q["symptoms"]["ask"])
+
+
+@pytest.mark.parametrize("text,want", [
+    ("P-4821", "P-4821"), ("p4821", "P-4821"), ("my id is P 4821.", "P-4821"), ("4 8 2 1", "P-4821"), ("4,821", "P-4821"),
+    ("P-४८२१", "P-4821"), ("48215", None), ("4 8 2 1 5", None), ("482", None), ("no", None)])
+def test_ids_can_be_typed_in_many_ways(text, want):
+    assert find_id(text) == want
+
+
+def test_wrong_and_missing_ids_are_guided(memory):
+    chat, said = signing_in(memory, "P-0001", "yes", "what?")
+    assert "P-0001" in said[0] and "P-1234" in said[1] and "P-1234" in said[2] and chat.stage == "identify"
+    assert chat.skip() == chat.choose(3) == []
+    for text in ("no", "I forgot it", "no I lost it"):
+        assert signing_in(memory, text)[0].stage == "offer"
+    for replies in (["no", "yes"], ["it's my first time"], ["I'd like a new one"]):
+        assert signing_in(memory, *replies)[0].stage == "new_password", replies
+
+
+@pytest.mark.parametrize("text", ["I have chest pain", "my chest feels tight", "I want to die"])
+def test_emergencies_stop_even_before_an_id_is_given(memory, text):
+    chat = CheckIn(memory=memory)
+    chat.start()
+    assert "911" in chat.reply(text)[0] and chat.stage == "stopped"
+    chat, said = signing_in(memory, "Create a patient ID", text)  # typed where a password goes
+    assert "911" in said[-1] and chat.stage == "stopped"
+
+
+def test_a_stopped_check_in_is_saved_but_not_followed_up(memory):
+    chat, _ = back(memory)
+    chat.reply("I have chest pain")
+    assert chat.stage == "stopped" and memory.last(chat.patient) == KNEE
+    assert rows(memory, "SELECT stage, stop_kind, stop_words FROM checkins")[-1] == ("stopped", "medical", "I have chest pain")
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_follow_ups_in_other_languages(memory, lang):
+    chat = CheckIn(memory=memory, lang=lang)
+    said = chat.start()
+    for text in (chat.state()["choices"][0], "abc", PASSWORD, "different", PASSWORD, PASSWORD, "???", "Rosa"):
+        said += chat.reply(text)
+    assert chat.signed_in
+    guest = CheckIn(memory=memory, lang=lang)
+    guest.start()
+    said += guest.reply("P-0001") + guest.reply("???") + guest.reply(guest.state()["choices"][1])
+    assert guest.stage == "asking"
+    chat, more = back(memory, lang=lang)
+    said += more
+    for _ in range(4):
+        said += chat.reply(chat.state()["choices"][0])
+    assert chat.record() == {**KNEE, "confirmed": ""} and chat.asked_as == "ask_more"
+    chat, _ = back(memory, lang=lang)
+    said += chat.reply(chat.state()["choices"][1])
+    assert chat.asked_as == "ask" and chat.current == "mood"
+    assert not re.search(r"\b(the|you|your|thank|please)\b", " ".join(said).lower())
+
+
+def test_changing_language_repeats_what_was_asked(memory):
+    chat = CheckIn(memory=memory)
+    chat.start()
+    assert "P-" not in chat.set_language("es")[0] and "ID de paciente" in chat.set_language("es")[0]
+    chat, _ = back(memory)
+    assert "La última vez" in chat.set_language("es")[0]
+
+
+def test_a_database_problem_does_not_stop_the_patient_from_finishing(memory):
+    chat, _ = back(memory)
+    to_summary(chat)
+    chat.memory.path = chat.memory.path.parent  # a folder can't be opened as a database
+    chat.reply("yes")
+    assert chat.stage == "done" and "Database problem" in chat.log[-1]["steps"][-1]
+
+
+# ---- bugs found by the testing session, round two ----------------------------
+def following_up(memory, symptoms, reader=None):
+    chat, _ = back(memory, {"symptoms": symptoms}, reader)
+    while chat.current != "symptoms":
+        chat.skip()
+    return chat
+
+
+def test_a_password_typed_after_the_id_is_not_logged(memory):
+    pid = memory.create(PASSWORD)
+    chat, _ = signing_in(memory, f"{pid} zebra77x")
+    assert chat.stage == "password" and "zebra77x" not in json.dumps(chat.state()) and chat.log[0]["reply"] == pid
+    chat, _ = signing_in(memory, "zebra77x")
+    assert "zebra77x" not in json.dumps(chat.state())
+
+
+@pytest.mark.parametrize("text", [
+    "I think I'm having a heart attack", "having a stroke", "I overdosed on pills", "I'm bleeding badly", "my left arm is numb",
+    "I cant go on anymore", "me aprieta el pecho", "me quiero matar", "ma poitrine est serrée"])
+def test_more_emergencies_stop_at_every_sign_in_step(memory, text):
+    pid = memory.create(PASSWORD)
+    for before in ([], ["no"], [pid], ["create"], ["create", PASSWORD], ["create", PASSWORD, PASSWORD]):
+        chat, said = signing_in(memory, *before, text)
+        assert chat.stage == "stopped" and "911" in said[-1], before
+
+
+def test_a_password_that_stops_the_chat_is_not_shown(memory):
+    chat, _ = signing_in(memory, "create", "fainted99")
+    assert chat.stage == "stopped" and "fainted99" not in json.dumps(chat.state())
+
+
+@pytest.mark.parametrize("text", ["yes, it's gone now", "yes but it went away", "it's better", "no longer", "nah", "not the same"])
+def test_a_symptom_that_is_gone_is_not_kept(memory, text):
+    chat = following_up(memory, "sore knee")
+    assert chat.reply(text)[0].endswith(Q["symptoms"]["ask"]) and "symptoms" not in chat.answers
+
+
+def test_a_gone_symptom_and_a_new_one(memory):
+    chat = following_up(memory, "sore knee", lambda *a: form(r("symptoms", quote="now I have a cough")))
+    chat.reply("yes it went away, but now I have a cough")
+    assert chat.answers["symptoms"] == "now I have a cough"
+    chat = following_up(memory, "cough; sore knee")  # part of it is gone, so ask instead of guessing which
+    assert chat.reply("yes the knee, but the cough is gone")[0].endswith(Q["symptoms"]["ask"])
+
+
+def test_old_symptoms_do_not_pile_up(memory):
+    chat = following_up(memory, "sore knee")
+    assert chat.reply("still my knee")[0].endswith(Q["symptoms"]["ask_more"]) and chat.answers["symptoms"] == "sore knee"
+    chat = following_up(memory, "sore knee", lambda *a: form(r("symptoms", quote="my knee"), question="should I rest it?"))
+    chat.reply("yes my knee, should I rest it?")
+    assert chat.answers["symptoms"] == "sore knee"
+    chat = following_up(memory, "cough; sore knee", lambda *a: form(r("symptoms", quote="a sore throat")))
+    chat.reply("yes, and a sore throat")
+    assert chat.answers["symptoms"] == "cough; sore knee; a sore throat"
+
+
+@pytest.mark.parametrize("text", ["yes but worse", "better", "a bit less", "not the same"])
+def test_a_comparison_is_asked_about_and_never_guessed(memory, text):
+    chat, _ = back(memory)
+    assert chat.reply(text)[0].endswith(Q["mood"]["ask"])
+    assert "mood" not in chat.answers
+
+
+def test_no_change_is_the_same_and_a_question_is_not(memory):
+    chat, _ = back(memory)
+    chat.reply("no change")
+    assert chat.answers["mood"] == 2
+    chat.reader = lambda *a: form(r("pain", status="unclear"))
+    chat.reply("is it the same?")
+    assert "pain" not in chat.answers
+
+
+@pytest.mark.parametrize("replies,stage", [
+    (["I'm not a guest, I have an ID"], "identify"), (["no", "yes please"], "new_password"), (["no", "sure"], "new_password"),
+    (["no", "ok"], "new_password"), (["no", "yes I would"], "new_password"), (["I was born in 1950"], "identify"),
+    (["create", "help"], "new_password"), (["create", "what do you mean?"], "new_password"), (["create", "guest"], "asking"),
+    (["crear"], "new_password"), (["soy nuevo"], "new_password"), (["olvidé mi ID"], "offer"), (["créer"], "new_password"),
+    (["je suis nouveau"], "new_password"), (["je n'en ai pas"], "offer"), (["नया"], "new_password"), (["नहीं है"], "offer")])
+def test_sign_in_replies_in_plain_words(memory, replies, stage):
+    chat, said = signing_in(memory, *replies)
+    assert chat.stage == stage and "P-1950" not in said[-1]
+
+
+def test_a_lost_password_is_explained_and_is_not_a_wrong_try(memory):
+    chat, said = signing_in(memory, memory.create(PASSWORD), "I forgot my password")
+    assert "can't look up" in said[-1] and chat.tries == 0 and chat.stage == "password"
+    chat.reply("guest")
+    assert chat.stage == "asking" and not chat.signed_in
+
+
+@pytest.mark.parametrize("lang,same,other", [
+    ("es", ["igual", "sí, igual", "lo mismo"], "no es igual"), ("fr", ["pareil", "oui, pareil"], "pas pareil"),
+    ("hi", ["वही", "हाँ वही है"], "अलग है")])
+def test_the_same_in_other_languages_needs_no_ai(memory, lang, same, other):
+    for text in same:
+        chat, _ = back(memory, lang=lang)
+        chat.reply(text)
+        assert chat.answers["mood"] == 2, text
+    chat, _ = back(memory, lang=lang)
+    chat.reply(other)
+    assert chat.asked_as == "ask" and "mood" not in chat.answers
+
+
+# ---- what to call the patient ------------------------------------------------
+@pytest.mark.parametrize("text,want", [
+    ("Rosa", "Rosa"), ("rosa", "Rosa"), ("My name is Rosa.", "Rosa"), ("I'm Rosa", "Rosa"), ("just call me Rosa please", "Rosa"),
+    ("Mary Ann", "Mary Ann"), ("Jean-Luc", "Jean-Luc"), ("O'Brien", "O'Brien"), ("Ian", "Ian"), ("Itsuki", "Itsuki"), ("José", "José"),
+    ("me llamo Rosa", "Rosa"), ("je m'appelle Rosa", "Rosa"), ("Je m’appelle Rosa", "Rosa"), ("मेरा नाम रोज़ा है", "रोज़ा"), ("रोज़ा", "रोज़ा")])
+def test_names(memory, text, want):
+    chat, said = signing_in(memory, "create", PASSWORD, PASSWORD, text)
+    assert chat.stage == "asking" and chat.name == memory.name(chat.patient) == want and want in said[-2]
+
+
+@pytest.mark.parametrize("text", ["P-4821", "rosa99", PASSWORD, "why do you ask?", "I would rather you did not call me anything", "..."])
+def test_what_is_not_a_name_is_asked_again(memory, text):
+    chat, said = signing_in(memory, "create", PASSWORD, PASSWORD, text)
+    assert chat.stage == "name" and "short name" in said[-1] and memory.name(chat.patient) is None
+
+
+def test_a_password_of_only_letters_is_never_taken_as_the_name(memory):
+    chat, _ = signing_in(memory, "create", "bluebird", "bluebird", "bluebird")
+    assert chat.stage == "name"
+
+
+def test_a_name_can_be_skipped_and_the_id_is_never_used_instead(memory):
+    chat, _ = signing_in(memory, "create", PASSWORD, PASSWORD, "Skip")
+    assert chat.stage == "asking" and "name" not in chat.report()
+    _, said = signing_in(memory, chat.patient, PASSWORD)
+    assert said[-2:] == ["Welcome back.", Q["mood"]["ask"]]
+
+
+def test_someone_who_left_before_giving_a_name_is_asked_next_time(memory):
+    pid = memory.create(PASSWORD)
+    chat, said = signing_in(memory, pid, PASSWORD)
+    assert chat.stage == "name" and said[-1].startswith("Welcome back. What would you like")
+
+
+def test_the_name_shows_only_after_the_right_password(memory):
+    chat, _ = back(memory)
+    other, said = signing_in(memory, chat.patient, "wrong-guess")
+    assert "Rosa" not in json.dumps([said, other.state()])
+    other.reply("Continue as guest")
+    assert "Rosa" not in json.dumps(other.state())
+
+
 # ---- the Go back button ----------------------------------------------------
 @pytest.fixture
 def web(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     import app
     monkeypatch.setattr(app, "RECORDS", tmp_path)
+    monkeypatch.setattr(app, "memory", Memory(tmp_path / "patients.db"))
     client = TestClient(app.app)
     sid = client.post("/api/start", json={}).json()["id"]
+    client.post(f"/api/{sid}/reply", json={"text": "Continue as guest"})
     app.sessions[sid].reader = stand_in
     return lambda path, **body: client.post(f"/api/{sid}/{path}", json=body).json()
 
@@ -976,3 +1396,271 @@ def test_an_emergency_stop_cannot_be_undone(web):
     assert web("reply", text="I had chest pain")["stage"] == "stopped"
     after = web("back")
     assert after["stage"] == "stopped" and not after["can_go_back"]
+
+
+@pytest.fixture
+def signed_in(monkeypatch, tmp_path):
+    """The web server, with a patient who has checked in before."""
+    from fastapi.testclient import TestClient
+    import app
+    monkeypatch.setattr(app, "RECORDS", tmp_path)
+    monkeypatch.setattr(app, "memory", Memory(tmp_path / "patients.db"))
+    pid = app.memory.create(PASSWORD)
+    app.memory.set_name(pid, "Rosa")
+    keep(app.memory, pid, KNEE)
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    say = lambda path, **body: client.post(f"/api/{sid}/{path}", json=body).json()
+    say("reply", text=pid)
+    say("reply", text=PASSWORD)
+    return say
+
+
+def test_go_back_never_undoes_signing_in(web, signed_in):
+    for say in (web, signed_in):
+        before = say("back")
+        assert not before["can_go_back"] and before["stage"] == "asking" and before["question"]["key"] == "mood"
+
+
+def test_go_back_returns_to_the_follow_up(signed_in):
+    signed_in("reply", text="yes")
+    back_to = signed_in("back")
+    assert "Last time your mood was low" in back_to["messages"][0] and back_to["choices"] == ["Yes", "No"]
+    assert back_to["record"]["mood"] == ""
+    signed_in("reply", text="no")  # a slip that only changes the wording of the question
+    assert "Last time your mood was low" in signed_in("back")["messages"][0]
+    for _ in range(3):
+        signed_in("reply", text="yes")
+    signed_in("reply", text="yes")  # the knee still hurts, so it asks about new symptoms
+    back_to = signed_in("back")
+    assert "knee" in back_to["messages"][0] and back_to["record"]["symptoms"] == ""
+
+
+# ---- an answer sent again because the reply to it was lost -----------------
+def test_a_repeat_is_never_used_for_the_next_question(web):
+    start = len(web("reply", text="Good")["log"])
+    first = web("choose", value=3, turn=start)  # the page never gets this
+    again = web("choose", value=3, turn=start)
+    assert again["question"]["key"] == "sleep_hours" and again["record"]["sleep_hours"] == ""
+    assert again["messages"] == first["messages"] and again["log"] == first["log"]
+    assert web("choose", value=8, turn=len(again["log"]))["record"]["sleep_hours"] == 8
+
+
+def test_a_repeated_reply_skip_back_or_change_does_nothing(web):
+    turn = len(web("back")["log"])
+    for path, body, key in (("reply", {"text": "Good"}, "pain"), ("skip", {}, "sleep_hours"), ("back", {}, "pain")):
+        first = web(path, turn=turn, **body)
+        again = web(path, turn=turn, **body)
+        assert first["question"]["key"] == again["question"]["key"] == key, path
+        assert first["messages"] == again["messages"] and first["record"] == again["record"]
+        turn = len(again["log"])
+    for _ in range(3):
+        turn = len(web("skip", turn=turn)["log"])
+    summary = web("reply", text="No", turn=turn)
+    assert summary["stage"] == "confirming"
+    turn = len(summary["log"])
+    first = web("change", key="mood", turn=turn)
+    assert web("change", key="mood", turn=turn)["messages"] == first["messages"]
+    # The page still shows the summary, so a "Yes" there is about that summary, not about mood.
+    after = web("reply", text="Yes", turn=turn)
+    assert after["stage"] == "done" and after["record"] == summary["record"] | {"confirmed": "Yes"}
+
+
+def test_a_lost_confirmation_still_finishes(web):
+    for _ in range(4):
+        web("skip")
+    turn = len(web("reply", text="No")["log"])
+    first = web("reply", text="Yes", turn=turn)
+    again = web("reply", text="Yes", turn=turn)
+    assert first["stage"] == again["stage"] == "done" and first["messages"] == again["messages"]
+
+
+def test_a_lost_emergency_message_is_shown_again(web):
+    turn = len(web("reply", text="Good")["log"])
+    web("reply", text="I have chest pain", turn=turn)
+    for path, body in (("reply", {"text": "I have chest pain"}), ("choose", {"value": 3}), ("skip", {}), ("back", {})):
+        again = web(path, turn=turn, **body)
+        assert again["stage"] == "stopped" and again["messages"] == [safety.EMERGENCY_MESSAGE], path
+
+
+@pytest.mark.parametrize("body", [{"text": "I have chest pain"}, {"text": "my chest feels tight"},
+                                  {"text": "I think I'm having a heart attack"}, {"text": "quiero morir"},
+                                  {"text": "I painted", "heard": ["I painted", "I fainted"]}])
+def test_an_emergency_is_never_ignored_as_a_repeat(web, body):
+    import app
+
+    def no_ai(*_):
+        raise ai.AIError("no connection")
+    list(app.sessions.values())[-1].reader = no_ai
+    turn = len(web("reply", text="Good")["log"])
+    web("choose", value=3, turn=turn)  # the page never gets this, and then the patient types something else
+    assert web("reply", turn=turn, **body)["stage"] == "stopped"
+
+
+def test_an_emergency_after_a_lost_confirmation_still_stops(web):
+    for _ in range(4):
+        web("skip")
+    turn = len(web("reply", text="No")["log"])
+    assert web("reply", text="Yes", turn=turn)["stage"] == "done"  # the page never gets this
+    after = web("reply", text="I have chest pain", turn=turn)
+    assert after["stage"] == "stopped" and after["messages"] == [safety.EMERGENCY_MESSAGE]
+
+
+def test_a_repeat_the_ai_already_read_is_not_an_emergency(web):
+    import app
+    words = "I passed out on the couch at 11 and woke at 7"
+    list(app.sessions.values())[-1].reader = lambda *_: form(r("sleep_hours", 8, words))
+    for path, body in (("reply", {"text": "Good"}), ("choose", {"value": 3})):
+        turn = len(web(path, **body)["log"])
+    first = web("reply", text=words, turn=turn)
+    assert first["stage"] == "asking"
+    assert web("reply", text=words, turn=turn)["messages"] == first["messages"]
+
+
+def test_a_repeat_waits_for_the_first_try(web):
+    import threading
+    import app
+    chat = list(app.sessions.values())[-1]
+    turn, reading, carry_on = len(web("reply", text="Good")["log"]), threading.Event(), threading.Event()
+
+    def slow(*_):
+        reading.set()
+        carry_on.wait(5)
+        return form(r("pain", 3, "a three or so"))
+    chat.reader = slow
+    got = {}
+    send = lambda name: got.update({name: web("reply", text="a three or so", turn=turn)})
+    first, again = (threading.Thread(target=send, args=(n,)) for n in ("first", "again"))
+    first.start()
+    assert reading.wait(5)
+    again.start()
+    again.join(0.2)
+    assert again.is_alive()
+    carry_on.set()
+    first.join(5), again.join(5)
+    assert got["first"]["messages"] == got["again"]["messages"] and got["again"]["record"]["pain"] == 3
+    assert got["again"]["question"]["key"] == "sleep_hours" and got["again"]["record"]["sleep_hours"] == ""
+
+
+def test_a_changed_answer_after_a_lost_one_takes_its_place(web):
+    turn = len(web("reply", text="Good")["log"])
+    web("choose", value=3, turn=turn)  # the page never gets this
+    for value in (9, 9, 4):  # changed, tried again, then changed once more
+        after = web("choose", value=value, turn=turn)
+        assert after["record"]["pain"] == value and after["question"]["key"] == "sleep_hours" and "missed" not in after
+    undone = web("back", turn=len(after["log"]))  # Go back still goes back one question only
+    assert undone["question"]["key"] == "pain" and undone["record"]["mood"] == 4
+
+
+def test_a_changed_reply_or_a_skip_then_an_answer(web):
+    turn = len(web("skip")["log"])
+    web("skip", turn=turn)
+    assert web("choose", value=2, turn=turn)["record"]["pain"] == 2
+    turn = len(web("back")["log"])
+    web("reply", text="3", turn=turn)
+    after = web("reply", text="4", turn=turn)
+    assert after["record"]["pain"] == 4 and after["patient_words"]["pain"] == "4"
+    assert [s["reply"] for s in after["log"]][-3:] == ["3", "(answered again)", "4"]  # nothing is dropped from the log
+
+
+def test_an_answer_after_a_lost_language_change_or_go_back(web):
+    turn = len(web("reply", text="Good")["log"])
+    web("language", lang="es", turn=turn)
+    after = web("choose", value=3, turn=turn)
+    assert after["record"]["pain"] == 3 and after["lang"] == "es"
+    turn = len(after["log"])
+    web("back", turn=turn)
+    after = web("choose", value=7, turn=turn)  # the page still showed the sleep question
+    assert after["record"]["pain"] == 3 and after["record"]["sleep_hours"] == 7
+
+
+def test_an_answer_that_can_not_be_used_says_so(web, tmp_path):
+    from fastapi.testclient import TestClient
+    import app
+    client = TestClient(app.app)
+    new = client.post("/api/start", json={}).json()
+    send = lambda text: client.post(f"/api/{new['id']}/reply", json={"text": text, "turn": 0}).json()
+    guest = send("Continue as guest")
+    after = send("Create a patient ID")
+    assert after["missed"] and after["messages"] == guest["messages"] and after["question"]["key"] == "mood"
+    for _ in range(4):
+        web("skip")
+    turn = len(web("reply", text="No")["log"])
+    web("reply", text="Yes", turn=turn)
+    after = web("change", key="pain", turn=turn)
+    assert after["missed"] and after["stage"] == "done"
+
+
+@pytest.mark.parametrize("path,body", [("choose", {"value": 3}), ("skip", {}), ("back", {}), ("language", {"lang": "es"}), ("reply", {"text": "3"})])
+def test_an_emergency_that_was_never_sent_still_counts(web, path, body):
+    web("reply", text="Good")
+    assert web("skip", unsent=[{"text": "I feel a bit tired"}])["stage"] == "asking"
+    after = web(path, unsent=[{"text": "I have chest pain"}], **body)
+    assert after["stage"] == "stopped" and after["missed"] and after["stop"]["patient_words"] == "I have chest pain"
+    assert after["lang"] == ("es" if path == "language" else "en")
+
+
+def test_words_that_were_read_are_not_checked_again_as_unsent(web):
+    import app
+    words = "I passed out on the couch at 11 and woke at 7"
+    list(app.sessions.values())[-1].reader = lambda *_: form(r("sleep_hours", 8, words))
+    web("reply", text="Good")
+    turn = len(web("choose", value=3)["log"])
+    web("reply", text=words, turn=turn)
+    assert web("choose", value=7, turn=turn, unsent=[{"text": words}])["record"]["sleep_hours"] == 7
+
+
+@pytest.mark.parametrize("path,body,words", [("reply", {"text": "I have chest pain"}, "I have chest pain"),
+                                             ("reply", {"text": "quiero morir"}, "quiero morir"),
+                                             ("reply", {"text": "suicide99", "secret": True}, None),
+                                             ("choose", {"value": 3, "unsent": [{"text": "I have chest pain"}]}, "I have chest pain")])
+def test_an_emergency_in_an_ended_chat_is_answered_and_not_saved(web, tmp_path, path, body, words):
+    from fastapi.testclient import TestClient
+    import app
+    client, files = TestClient(app.app), set(tmp_path.iterdir())
+    after = client.post(f"/api/gone/{path}", json=body)
+    if words is None:
+        assert "suicide99" not in after.text
+        return
+    assert after.status_code == 200 and after.json()["stage"] == "stopped" and after.json()["stop"]["patient_words"] == words
+    assert set(tmp_path.iterdir()) == files and "gone" not in app.sessions
+    assert client.post("/api/gone/reply", json={"text": "Good"}).status_code == 404
+
+
+def test_a_password_is_masked_even_when_it_comes_late(web):
+    from fastapi.testclient import TestClient
+    import app
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    send = lambda text, turn: client.post(f"/api/{sid}/reply", json={"text": text, "turn": turn})
+    turn = len(send("Create a patient ID", 0).json()["log"])
+    turn = len(send("sunflower", turn).json()["log"])
+    send("sunflower", turn)  # signed in, but the page never gets this
+    after = send("want to die 22", turn)
+    assert after.json()["stage"] == "stopped" and "want to die 22" not in after.text
+    assert after.json()["stop"]["patient_words"] == "(typed as a password)"
+
+
+def test_an_unsent_spoken_emergency_is_found_in_the_other_guesses(web):
+    web("reply", text="Good")
+    after = web("choose", value=3, unsent=[{"text": "I painted", "heard": ["I painted", "I fainted"]}])
+    assert after["stage"] == "stopped"
+
+
+@pytest.mark.parametrize("late", [True, False])
+@pytest.mark.parametrize("password", ["my throat xK9 closing", "suicide 9"])
+def test_no_part_of_a_password_is_written_down(web, tmp_path, late, password):
+    from fastapi.testclient import TestClient
+    import app
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    send = lambda text, turn, **more: client.post(f"/api/{sid}/reply", json={"text": text, "turn": turn, **more})
+    turn = len(send("Create a patient ID", 0).json()["log"])
+    if late:
+        turn = len(send("sunflower", turn).json()["log"])
+        send("sunflower", turn)  # signed in, but the page never gets this
+    after = send(password, turn)
+    gone = client.post("/api/gone/reply", json={"text": password, "secret": True})
+    assert after.json()["stage"] == gone.json()["stage"] == "stopped"
+    kept = after.text + gone.text + "".join(f.read_text(encoding="utf-8") for f in tmp_path.glob("*.json"))
+    assert not any(part in kept.lower() for part in ("xk9", "suicide"))

@@ -1,43 +1,72 @@
 /* Shared by every page. Atkinson Hyperlegible was designed by the Braille Institute for people with low vision. */
 @font-face{font-family:"Atkinson Hyperlegible Next";src:url("fonts/atkinson-hyperlegible-next.woff2") format("woff2");font-weight:200 800;font-display:swap}
+/* Every colour is named here, by what it is for. .strong below sets them all again for "Stronger contrast". */
 :root{
-  --ink:#10312b;      /* text */
-  --soft:#4a615c;     /* quieter text */
-  --page:#ffffff;
-  --mint:#e8f3ee;     /* the patient's words, panels */
-  --line:#bfd3cb;
-  --main:#0a5a4b;     /* pine: buttons */
-  --press:#074337;
-  --sun:#ffd34d;      /* only for what needs a look: focus, listening, "look at first" */
-  --stop:#a3121a;
+  color-scheme:light;
+  --bg:#ffffff;
+  --sky:#ebf2fe;            /* the fade at the top, the patient's words, panels */
+  --surface:#ffffff;        /* buttons, cards, sheets */
+  --text:#0f1b33;
+  --text-2:#4a5872;         /* quieter text */
+  --hairline:#d9e3f3;       /* dividers only: too faint for the edge of a button */
+  --control:#7488ab;        /* edges of buttons and boxes, the slider track */
+  --accent:#2f6fde;         /* serene blue: the main button, progress */
+  --accent-press:#2358b8;
+  --on-accent:#ffffff;
+  --link:#1f57bd;           /* blue text, dark enough to read on sky */
+  --danger:#b3161f;
+  --on-danger:#ffffff;
+  --warning:#ffd34d;        /* only for what needs a look: focus, listening, "look at first" */
+  --on-warning:#241b00;
+  --disabled-bg:#e3eaf5;
+  --disabled-text:#55627a;
+  --scrim:rgb(15 27 51 / .45);
+  --border-w:1px;
+  --ease-out:cubic-bezier(.23,1,.32,1);
+  --ease-sheet:cubic-bezier(.32,.72,0,1);
+  --fast:150ms;
+  --base:200ms;
+  /* How a reply arrives. chat.js reads these too, so keep them in ms. */
+  --wait-least:350ms;       /* the skeleton shows for at least this long, so it never flickers */
+  --write-after:150ms;      /* the conversation slides up first, then the words start */
+  --write-word:120ms;       /* one word fading in */
+  --write-gap:35ms;         /* from one word to the next */
+  --write-most:900ms;       /* a whole reply, from the first word to the last. Long ones use a shorter gap */
+  --sweep:1400ms;           /* the light passing over the skeleton */
   --size:20px;
+}
+/* Stronger contrast: black on white, thick edges, no grey. */
+.strong{
+  --bg:#fff;--sky:#fff;--surface:#fff;--text:#000;--text-2:#000;--hairline:#000;--control:#000;
+  --accent:#0b2f7a;--accent-press:#000;--on-accent:#fff;--link:#0b2f7a;
+  --danger:#8a0008;--on-danger:#fff;--warning:#ffd34d;--on-warning:#000;
+  --disabled-bg:#fff;--disabled-text:#444;--scrim:rgb(0 0 0 / .7);--border-w:3px;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{font-size:var(--size);-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--page);color:var(--ink);font:400 1rem/1.5 "Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",sans-serif}
+body{margin:0;background:linear-gradient(var(--sky),var(--bg) 240px) no-repeat var(--bg);color:var(--text);font:400 1rem/1.5 "Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",sans-serif}
 button,input,textarea,select{font:inherit;color:inherit;touch-action:manipulation}
-button{min-height:52px;padding:.4rem 1.1rem;border:2px solid var(--line);border-radius:14px;background:var(--page);color:var(--ink);font-weight:600;cursor:pointer}
-button.main{background:var(--main);border-color:var(--main);color:#fff}
-button.quiet{border-color:transparent;background:none;color:var(--main);text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
-button:disabled{opacity:.45;cursor:default}
+button{min-height:52px;padding:.4rem 1.1rem;border:var(--border-w) solid var(--control);border-radius:14px;background:var(--surface);color:var(--text);font-weight:600;cursor:pointer}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.quiet{border-color:transparent;background:none;color:var(--link);text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
 button:not(:disabled):active{transform:scale(.98)}
 @media(hover:hover){
-  button:not(:disabled):hover{border-color:var(--main);background:var(--mint)}
-  button.main:not(:disabled):hover{background:var(--press);border-color:var(--press)}
+  button:not(:disabled):hover{border-color:var(--accent);background:var(--sky)}
+  button.main:not(:disabled):hover{background:var(--accent-press);border-color:var(--accent-press)}
   button.quiet:not(:disabled):hover{border-color:transparent;text-decoration-thickness:2px}
 }
-@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
-:focus-visible{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 7px var(--sun)}
+button:disabled,button.main:disabled{background:var(--disabled-bg);border-color:var(--disabled-bg);color:var(--disabled-text);cursor:default}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+:focus-visible{outline:3px solid var(--text);outline-offset:2px;box-shadow:0 0 0 7px var(--warning)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;user-select:none}  /* for screen readers only */
 h1,h2{margin:0;line-height:1.25;font-weight:700}
 h1{font-size:1rem}
 h2{font-size:1.05rem}
-a{color:var(--main)}
-.notice{font-size:clamp(13px,.7rem,16px);line-height:1.4;color:var(--soft);text-align:center}
+a{color:var(--link)}
+.notice{font-size:clamp(13px,.7rem,16px);line-height:1.4;color:var(--text-2);text-align:center}
 
-/* Stronger contrast: black on white, thick edges, no grey. */
-.strong{--ink:#000;--soft:#000;--mint:#fff;--line:#000;--main:#00392f;--press:#000;--stop:#8a0008}
-.strong button{border-width:3px}
-.strong button.quiet{border-width:2px;border-color:#000;text-decoration:none}
-.strong button:disabled{opacity:1;border-style:dashed;background:#fff;color:#444}
-.strong ::placeholder{color:#333;opacity:1}
+.strong button.quiet{border-width:2px;border-color:var(--control);text-decoration:none}
+.strong button.quiet:not(:disabled):hover{border-color:var(--control)}
+.strong button:disabled{border-style:dashed;border-color:var(--disabled-text)}
+.strong ::placeholder{color:var(--text-2);opacity:1}
