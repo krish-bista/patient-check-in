@@ -720,3 +720,11 @@ def test_look_first_line():
     calm = at("pain")
     calm.reply("6")
     assert calm.report()["look_first"] == []
+
+
+def test_the_second_look_cannot_undo_the_first():
+    looks = [form(r("symptoms", quote="sour throat")), form()]
+    looks[0]["typos"] = [{"typed": "sour", "meant": "sore"}]
+    looks[1]["typos"] = [{"typed": "sore", "meant": "sour"}]
+    chat = at("symptoms", lambda *a: looks.pop(0))
+    assert "did you mean “sore throat”" in chat.reply("sour throat")[0]

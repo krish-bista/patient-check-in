@@ -50,7 +50,7 @@ Finished check-ins are saved in `records/` on your own computer. Each one has th
 
 ## Check how well it works
 
-- `python evaluate.py` scores the real AI and takes about 7 minutes on the free limit. See the results at http://localhost:8000/results
+- `python evaluate.py` scores the real AI and takes about 10 minutes on the free limit. See the results at http://localhost:8000/results
 - `python evaluate.py T7 X3` runs only those cases.
 - `python -m pytest` tests the code without using AI.
 
