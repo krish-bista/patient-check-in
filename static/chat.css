@@ -1,0 +1,174 @@
+body{height:100dvh;display:flex;overflow:hidden}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wide{width:100%;max-width:700px;margin:0 auto;padding-left:1rem;padding-right:1rem}
+
+/* ---- top ---- */
+header.wide{max-width:960px}
+header{display:flex;align-items:center;gap:.4rem;padding-top:.6rem;padding-bottom:.6rem}
+.where{flex:1;min-width:0;overflow:hidden;line-height:1.3}
+header h1{font-size:min(1rem,24px);white-space:nowrap}
+#step{font-size:min(.8rem,19px);color:var(--soft);white-space:nowrap}
+.q{display:none}
+header button{min-height:44px;padding:.2rem .8rem;font-size:min(.8rem,20px);white-space:nowrap}
+.lang{position:relative;display:flex;align-items:center;justify-content:center;gap:.4rem;min-width:48px;min-height:44px;padding:0 .7rem;border:2px solid var(--line);border-radius:14px;font-size:min(.8rem,20px);font-weight:600}
+.lang svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2}
+.lang select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.lang:hover{border-color:var(--main);background:var(--mint)}
+.lang:focus-within{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 7px var(--sun)}
+.strong .lang{border-width:3px}
+.big .lang{min-width:60px;min-height:60px}
+#bar{height:4px;background:var(--mint)}
+#bar i{display:block;height:100%;width:0;background:var(--main);transition:width .35s}
+.strong #bar{height:8px;border-block:2px solid #000}
+
+/* ---- conversation: it grows up from the message bar, so the question stays close to the answers ---- */
+#scroll{flex:1;min-height:0;overflow-y:auto;position:relative;display:flex;flex-direction:column;overscroll-behavior:contain}
+#scroll>.wide{margin-top:auto;padding-top:1.25rem;padding-bottom:1.25rem}
+#chat{display:flex;flex-direction:column;gap:.75rem}
+.msg{overflow-wrap:anywhere}
+.bot{color:var(--soft);max-width:36rem}
+.bot p{margin:0}
+.bot .ask{color:var(--ink)}
+.now{color:var(--ink);margin-top:.75rem}
+.now .ask{font-size:1.45rem;line-height:1.28;font-weight:700;letter-spacing:-.01em;text-wrap:balance;margin:.15rem 0 .25rem}
+.me{align-self:flex-end;max-width:85%;padding:.5rem 1rem;border-radius:20px 20px 4px 20px;background:var(--mint)}
+.strong .me{border:2px solid #000}
+.dots{display:flex;gap:.35rem;padding:.6rem 0}
+.dots i{width:.55rem;height:.55rem;border-radius:50%;background:var(--main);animation:dot 1.1s infinite alternate}
+.dots i:nth-child(2){animation-delay:.25s}
+.dots i:nth-child(3){animation-delay:.5s}
+@keyframes dot{from{opacity:.25}to{opacity:1}}
+
+/* ---- answers, right under the question ---- */
+#answers{display:flex;flex-direction:column;gap:.6rem;margin-top:1.1rem}
+#answers:empty{display:none}
+.pick{display:flex;flex-wrap:wrap;gap:.6rem}
+.pick button{flex:1 1 auto}
+.faces{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5rem}
+.faces button{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.7rem .2rem;font-size:max(.8rem,15px);line-height:1.2}
+.faces svg{width:2.4rem;height:2.4rem;fill:none;stroke:var(--main);stroke-width:2.2;stroke-linecap:round}
+/* A ruler for pain: each step is a little deeper. One colour, so no number looks right or wrong. */
+.ruler{display:grid;grid-template-columns:repeat(11,1fr);gap:.3rem}
+.ruler button{min-height:64px;padding:0;border-color:transparent;font-size:1.25rem;font-weight:700;background:color-mix(in srgb,var(--main) var(--deep),#fff)}
+.ruler button.deep{color:#fff}
+@media(hover:hover){.ruler button:not(:disabled):hover{background:color-mix(in srgb,var(--main) var(--deep),#fff);border-color:var(--ink)}}
+.strong .ruler button,.strong .ruler button:not(:disabled):hover{background:#fff;color:#000;border-color:#000}
+.hours{padding:1rem;border-radius:20px;background:var(--mint)}
+.strong .hours{border:3px solid #000}
+.hours .row{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.hours .row button{flex:none;width:60px;height:60px;padding:0;border-radius:50%;font-size:1.7rem;line-height:1}
+.hours output{flex:1;min-width:0;text-align:center;font-size:1.7rem;font-weight:700;line-height:1.2}
+.hours output.unset{font-size:1rem;font-weight:400;color:var(--soft)}
+.hours input{display:block;width:100%;height:52px;margin:.35rem 0;background:none;cursor:pointer;-webkit-appearance:none;appearance:none}
+.hours input::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:var(--line)}
+.hours input::-moz-range-track{height:10px;border-radius:5px;background:var(--line)}
+.hours input::-webkit-slider-thumb{-webkit-appearance:none;width:38px;height:38px;margin-top:-14px;border:5px solid #fff;border-radius:50%;background:var(--main);box-shadow:0 0 0 2px var(--main)}
+.hours input::-moz-range-thumb{width:28px;height:28px;border:5px solid #fff;border-radius:50%;background:var(--main);box-shadow:0 0 0 2px var(--main)}
+.strong .hours input::-webkit-slider-runnable-track{background:#555}
+.strong .hours input::-moz-range-track{background:#555}
+.hours .main{width:100%}
+.aside{display:flex;flex-wrap:wrap;gap:.25rem 1rem;margin-left:-.5rem}
+.aside button{min-height:44px;padding:.2rem .5rem;font-size:.9rem}
+
+/* ---- summary, record, emergency ---- */
+.sum{margin:0;padding:0;list-style:none;border-top:2px solid var(--ink)}
+.sum li{display:grid;grid-template-columns:6.5rem 1fr auto;align-items:center;gap:0 .75rem;min-height:60px;padding:.35rem 0;border-bottom:1px solid var(--line)}
+.sum span{color:var(--soft)}
+.sum b{font-weight:700;font-size:1.1rem;line-height:1.3;overflow-wrap:anywhere}
+.sum button{min-height:44px;padding:.2rem .5rem;font-size:.9rem}
+.record{margin-top:.75rem;padding:1.1rem;border:2px solid var(--ink);border-radius:4px}
+.record .who{margin:.1rem 0 .8rem;font-size:.85rem;color:var(--soft)}
+.record .first{margin:0 0 .6rem;padding:.55rem .8rem;border-radius:8px;background:var(--sun);color:#000;font-weight:600;font-size:.95rem;line-height:1.4}
+.record table{width:100%;border-collapse:collapse}
+.record td{padding:.45rem 0;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.record td:first-child{width:7.5rem;padding-right:.75rem;color:var(--soft);font-size:.9rem}
+.record small{display:block;font-size:.85rem;line-height:1.4;color:var(--soft)}
+.stop{margin-top:.5rem;padding:1.4rem 1.3rem;border-radius:20px;background:var(--stop);color:#fff}
+.stop strong{display:block;font-size:2.1rem;line-height:1.15;letter-spacing:-.02em;margin-bottom:.5rem}
+
+/* ---- message bar ---- */
+footer{padding-top:.4rem;padding-bottom:.6rem}
+#form{display:flex;align-items:flex-end;gap:.25rem;padding:.35rem;border:2px solid var(--soft);border-radius:32px;background:var(--page)}
+#form:focus-within{border-color:var(--main);box-shadow:0 0 0 3px var(--mint)}
+#text{flex:1;min-width:0;height:48px;max-height:calc(7.5rem + 18px);padding:9px .5rem 9px .9rem;border:0;outline:0;background:none;resize:none;line-height:1.5;box-shadow:none}
+#text:placeholder-shown{white-space:nowrap;overflow:hidden}
+#text::placeholder{color:var(--soft);opacity:1}
+#form button{flex:none;display:grid;place-items:center;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%}
+#form svg{width:24px;height:24px;fill:currentColor}
+.talk{border-color:transparent;color:var(--main)}
+#form.on{border-color:var(--ink);background:var(--sun)}
+#form.on .talk{background:var(--ink);border-color:var(--ink);color:#fff;animation:ring 1.4s infinite}
+#form.on #text::placeholder{color:#000}
+@keyframes ring{from{box-shadow:0 0 0 0 rgba(16,49,43,.5)}to{box-shadow:0 0 0 14px rgba(16,49,43,0)}}
+#hint{margin:0 .9rem;font-size:.9rem;line-height:1.4}
+#hint:not(:empty){padding-bottom:.45rem}
+.notice{padding-top:.5rem}
+
+/* ---- "easier to use" settings ---- */
+dialog{width:min(480px,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow-y:auto;padding:1.25rem;border:0;border-radius:24px;background:var(--page);color:var(--ink)}
+dialog::backdrop{background:rgba(6,32,27,.6)}
+dialog .main{width:100%}
+dialog fieldset{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:1rem 0 .25rem;padding:0;border:0}
+dialog legend{padding:0 0 .4rem}
+dialog fieldset button{padding:0;line-height:1}
+dialog fieldset button[aria-pressed=true]{background:var(--main);border-color:var(--main);color:#fff}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:1rem;width:100%;min-height:60px;padding:.4rem 0;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:400;text-align:left}
+.switch i{flex:none;position:relative;width:56px;height:32px;border:2px solid var(--soft);border-radius:16px}
+.switch i::before{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--soft);transition:transform .15s}
+.switch[aria-checked=true] i{background:var(--main);border-color:var(--main)}
+.switch[aria-checked=true] i::before{background:#fff;transform:translateX(24px)}
+#easyDone{margin-top:1.1rem}
+
+/* ---- "how it works" panel ---- */
+#panel{width:420px;flex:none;overflow-y:auto;padding:1rem 1.25rem 2rem;background:var(--mint);font-size:.85rem;border-left:1px solid var(--line)}
+#panel .top{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.5rem}
+#panel button{min-height:44px;padding:.25rem .8rem}
+#panel label{display:block;margin-bottom:.35rem}
+#panel select{width:100%;min-height:44px;padding:0 .6rem;border:2px solid var(--line);border-radius:10px;background:var(--page)}
+#lines button{display:block;width:100%;margin-top:.35rem;border-width:1px;border-radius:10px;font-weight:400;text-align:left}
+#panel h3{margin:1.4rem 0 .2rem;font-size:1rem}
+.read{padding:.75rem 0;border-top:1px solid var(--line)}
+.read ol{margin:.3rem 0 0;padding-left:1.3rem}
+.read li{margin:.15rem 0}
+.read li.bad{color:var(--stop);font-weight:700}
+
+/* ---- bigger buttons, for shaky hands ---- */
+.big button{min-height:76px}
+.big header button{min-height:60px}
+.big #answers,.big .pick{gap:1rem}
+.big .faces{gap:.8rem}
+.big .ruler{grid-template-columns:repeat(4,1fr);gap:.8rem}
+.big .ruler button{min-height:76px;font-size:1.5rem;border-radius:16px}
+.big .hours .row{gap:.4rem}
+.big .hours .row button{width:76px;height:76px}
+.big .hours{padding:.75rem}
+.big .hours output{font-size:1.25rem}
+.big .hours input{height:76px}
+.big .hours input::-webkit-slider-thumb{width:56px;height:56px;margin-top:-23px}
+.big .hours input::-moz-range-thumb{width:46px;height:46px}
+.big .aside{gap:1rem;margin:0}
+.big .aside button{flex:1 1 auto;min-height:68px;border-color:var(--line);text-decoration:none}
+.big .sum button{min-height:60px;border-color:var(--line);text-decoration:none}
+.big #form{border-radius:44px}
+.big #form button{width:64px;height:64px;min-height:64px}
+.big #form svg{width:32px;height:32px}
+.big #text{height:64px;padding:calc(32px - .75em) .25rem calc(32px - .75em) .7rem}
+
+@media(max-width:1000px){#panel{position:fixed;inset:0;z-index:2;width:auto;border:0}}
+@media(max-width:560px){
+  .long,.how{display:none}
+  .q{display:inline}
+  .lang{padding:0}
+  .now .ask{font-size:1.3rem}
+  .ruler{grid-template-columns:repeat(6,1fr);gap:.4rem}
+  .faces{gap:.3rem}
+  .faces button{padding-left:0;padding-right:0;letter-spacing:-.015em}
+  .sum li{grid-template-columns:1fr auto;padding:.5rem 0}
+  .sum span{grid-column:1;font-size:.85rem;line-height:1.3}
+  .sum b{grid-column:1}
+  .sum button{grid-column:2;grid-row:1/3}
+  .big .faces{grid-template-columns:1fr}
+  .big .faces button{flex-direction:row;justify-content:flex-start;gap:1rem;padding:.4rem 1.2rem;font-size:1rem}
+  .big .ruler{grid-template-columns:repeat(3,1fr)}
+}
+@media(min-width:561px){.short{display:none}}

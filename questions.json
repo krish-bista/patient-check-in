@@ -35,7 +35,7 @@
     "max": 24,
     "unit": "hours",
     "flag": {"up_to": 3},
-    "slider": {"step": 0.5, "low": "0 hours", "high": "24 hours"},
+    "slider": {"step": 0.5, "start": 8, "low": "0 hours", "high": "24 hours"},
     "guide": "Hours slept last night, as a number of hours or as the times they fell asleep and woke up.",
     "ask": "How long did you sleep last night?",
     "ask_again": "About how many hours did you sleep last night? Your best guess is fine.",

@@ -321,7 +321,7 @@ def test_slider():
     chat = at("pain")
     chat.choose(0)
     assert chat.record()["pain"] == 0 and chat.current == "sleep_hours"
-    assert "slider" in chat.report()["patient_words"]["pain"]
+    assert "picked" in chat.report()["patient_words"]["pain"]
     for wrong in (25, -1, 7.3, float("nan"), float("inf")):
         chat.choose(wrong)
         assert chat.current == "sleep_hours"
@@ -737,7 +737,7 @@ LANGS = sorted(languages.PACKS)
 
 def test_every_sentence_is_translated():
     engine = (ROOT / "checkin" / "engine.py").read_text(encoding="utf-8")
-    page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    page = "".join((ROOT / "static" / f).read_text(encoding="utf-8") for f in ("index.html", "chat.js"))
     need = {eval(s) for s in re.findall(r"self\._t\((\"(?:[^\"\\\\])*\")", engine)}
     from checkin import engine as e
     need |= {e.HELLO, e.CONTINUE, e.CARE_TEAM, *e.OFF_TOPIC, e.FRUSTRATED, e.SUMMARY, e.DID_YOU_MEAN, e.DONE, e.OFF_SCALE, e.KEEP_WORDS}
@@ -745,9 +745,13 @@ def test_every_sentence_is_translated():
     need |= set(re.findall(r'^GO_BACK = "(.+)"$', server, re.M)) | set(re.findall(r'c\._t\("([^"]+)"\)', server))
     need |= set(re.findall(r"\[\d+, '(\w+)'\]", page))  # the text sizes
     need |= set(safety.MESSAGES.values())
-    need |= {a or b for a, b in re.findall(r"""\bT\((?:'([^']+)'|"([^"]+)")\)""", page)}
-    need |= set(re.findall(r"data-t>([^<]+)<", page)) | set(re.findall(r"^  '[\w-]+': '(.+)',$", page, re.M))
-    need |= {m for pair in re.findall(r"\bT\([^()]+ \? '([^']+)' : '([^']+)'\)", page) for m in pair}
+    for start in re.finditer(r"\bT\(", page):  # every sentence inside T(...), whichever one gets picked
+        depth, end = 1, start.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(page[end], 0)
+            end += 1
+        need |= {a or b for a, b in re.findall(r"""'([A-Z−][^']*)'|"([A-Z−][^"]*)\"""", page[start.end():end])}
+    need |= set(re.findall(r"data-t>([^<]+)<", page)) | set(re.findall(r'data-ta="([^"]+)"', page)) | set(re.findall(r"^  '[\w-]+': '(.+)',$", page, re.M))
     for q in load_questions():
         need |= {q[k] for k in ("label", "ask", "ask_again", "help", "none", "unit") if q.get(k)}
         need |= set(q.get("words", {}).values()) | {v for v in q.get("slider", {}).values() if isinstance(v, str)}

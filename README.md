@@ -18,11 +18,11 @@ You need Python 3.10 or newer and a free AI key.
 3. Copy `.env.example` to a new file named `.env`, and paste the key after `AI_API_KEY=`.
 4. Run `python app.py` and open http://localhost:8000
 
-To answer by voice, press **Talk** and allow the microphone. This works in Chrome, Edge and Safari.
+To answer by voice, press the microphone in the message bar and allow the microphone. This works in Chrome, Edge and Safari.
 
 Pick a language at the top, or just write in it: the chat changes by itself.
 
-For weak eyesight or shaky hands, press **Make this easier to see and use**, or **Aa** at the top. It has bigger text, stronger contrast, bigger buttons and questions read aloud in the chosen language, if the device has a voice for it. The choices are remembered on that device. **Go back** undoes the last answer, and a second tap by accident is ignored.
+For weak eyesight or shaky hands, press **Easier to see and use** at the top (**Aa** on a phone). It has bigger text, stronger contrast, bigger buttons and questions read aloud in the chosen language, if the device has a voice for it. The choices are remembered on that device. **Go back** undoes the last answer, and a second tap by accident is ignored.
 
 Press **How it works** to see how each reply was read, and to pick a made-up test patient.
 
@@ -31,7 +31,7 @@ Press **How it works** to see how each reply was read, and to pick a made-up tes
 For each reply:
 
 1. **Safety rule (code).** If the reply contains "chest pain", "can't breathe" or "fainted", the chat stops and shows a fixed message to call 911. This runs before the AI.
-2. **AI reads the reply** and fills in a form: the value, and the exact words it relied on. It also flags emergencies said in other words, requests for medical advice, replies that are off topic, and likely typos. Plain answers such as "0", "zero" or the slider skip this step.
+2. **AI reads the reply** and fills in a form: the value, and the exact words it relied on. It also flags emergencies said in other words, requests for medical advice, replies that are off topic, and likely typos. Plain answers such as "0", "zero" or a tapped number skip this step.
 3. **Code checks the AI.** Did the patient really say those words? Did they say that number? Is it in range? If not, the chat asks again in a way that fits: it explains the question, or guides the patient back if they strayed. Sleep given as times is worked out by code. If the AI misses an emergency or can't be reached, a backup list of phrases still stops the chat.
 4. **The patient confirms** the summary, or fixes it.
 
@@ -75,7 +75,7 @@ Finished check-ins are saved in `records/` on your own computer. Each one has th
 
 ## Tools used
 
-Python, FastAPI, Uvicorn, HTTPX, python-dotenv and pytest. The AI model is Gemini, through its free tier. Claude helped write the code.
+Python, FastAPI, Uvicorn, HTTPX, python-dotenv and pytest. The typeface is Atkinson Hyperlegible Next, made by the Braille Institute for people with low vision, under the licence in `static/fonts/`. The AI model is Gemini, through its free tier. Claude helped write the code.
 
 ## Rules for this repo
 
