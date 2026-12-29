@@ -20,6 +20,8 @@ You need Python 3.10 or newer and a free AI key.
 
 To answer by voice, press **Talk** and allow the microphone. This works in Chrome, Edge and Safari.
 
+Pick a language at the top, or just write in it: the chat changes by itself.
+
 Press **How it works** to see how each reply was read, and to pick a made-up test patient.
 
 ## How it works
@@ -31,7 +33,9 @@ For each reply:
 3. **Code checks the AI.** Did the patient really say those words? Did they say that number? Is it in range? If not, the chat asks again in a way that fits: it explains the question, or guides the patient back if they strayed. Sleep given as times is worked out by code. If the AI misses an emergency or can't be reached, a backup list of phrases still stops the chat.
 4. **The patient confirms** the summary, or fixes it.
 
-If a symptom looks misspelled, such as "sour throat", the chat asks "did you mean sore throat?" and never asks about the same word twice. The AI suggests the spelling, and code allows it only if the two words are nearly the same. That word is the only thing from the AI that the patient sees. Every sentence is fixed text in `questions.json`, `checkin/engine.py` or `checkin/safety.py`.
+If a symptom looks misspelled, such as "sour throat", the chat asks "did you mean sore throat?" and never asks about the same word twice. The AI suggests the spelling, and code allows it only if the two words are nearly the same. That word is the only thing from the AI that the patient sees. Every sentence is fixed text in `questions.json`, `checkin/engine.py` or `checkin/safety.py`, with fixed translations in `languages/`.
+
+In another language, every step works the same way, and the emergency phrases of all four languages are always checked. The record keeps the patient's own words, with an English translation beside them that is marked as written by AI. A new question shows in English until its translation is added to `languages/`.
 
 | File | What it does |
 |---|---|
@@ -41,16 +45,17 @@ If a symptom looks misspelled, such as "sour throat", the chat asks "did you mea
 | `checkin/checks.py` | The checks on the AI |
 | `checkin/wording.py` | Hides swear words on screen and in the record |
 | `checkin/engine.py` | The conversation and the record |
+| `languages/`, `checkin/languages.py` | Spanish, French and Hindi: every sentence, the emergency phrases, and the words for yes, no and numbers |
 | `app.py`, `static/` | The web server and the screens |
 | `checkin/rules_only.py` | A version with no AI, used only for comparison in the scores |
-| `evaluate.py`, `data/` | Scores the AI on 12 test patients, 46 extra replies and a blind set |
+| `evaluate.py`, `data/` | Scores the AI on 12 test patients, 46 extra replies, 18 replies in other languages and a blind set |
 | `tests/` | Tests for the code around the AI, using a stand-in for the AI |
 
 Finished check-ins are saved in `records/` on your own computer. Each one has the patient's test ID, the times, the five fields from the Record tab, and the patient's own words beside them. A "look at first" line lists high pain, very low mood, very little sleep and questions for the care team. Its limits are fixed numbers in `questions.json` that we chose, not medical advice. "Anything else" is included only if the patient added something.
 
 ## Check how well it works
 
-- `python evaluate.py` scores the real AI and takes about 10 minutes on the free limit. See the results at http://localhost:8000/results
+- `python evaluate.py` scores the real AI and takes about 12 minutes on the free limit. See the results at http://localhost:8000/results
 - `python evaluate.py T7 X3` runs only those cases.
 - `python -m pytest` tests the code without using AI.
 
@@ -63,7 +68,8 @@ Finished check-ins are saved in `records/` on your own computer. Each one has th
 - Mood words become a number by the AI's judgment, so the patient confirms it.
 - Talking uses the browser's own speech recognition, which may send the sound to the browser's maker. It can mishear, so the patient sees the words before sending them. For safety, the emergency rule also reads the browser's other guesses.
 - Swear words are hidden with a word list, so unusual spellings can slip through.
-- English only.
+- It speaks English, Spanish, French and Hindi. Claude wrote the translations and no native speaker has checked them. They need that check before anyone relies on them, above all the emergency phrases.
+- Test patients, the "How it works" steps and the record are in English, because they are for the care team and the judges.
 
 ## Tools used
 

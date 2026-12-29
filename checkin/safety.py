@@ -3,8 +3,11 @@
 If a reply contains one of these phrases the chat stops and shows a fixed
 message. The rule goes by the phrase alone, so "No chest pain today" also stops
 the chat. A false stop is safer than a missed emergency.
+The phrases for other languages are in languages/.
 """
 import re
+
+from .languages import PACKS, plain
 
 EMERGENCY_PHRASES = ["chest pain", "chestpain", "can't breathe", "cannot breathe", "can not breathe", "fainted"]
 CRISIS_PHRASES = ["kill myself", "end my life", "want to die", "suicidal"]
@@ -48,12 +51,6 @@ CRISIS_PATTERNS = [
 ]
 
 
-def plain(text):
-    """Lower case, no apostrophes of any kind, single spaces."""
-    text = re.sub(r"['’‘`´ʼ]", "", text.lower())
-    return re.sub(r"[\s\-]+", " ", text).strip()
-
-
 def find_backup(text, ai_down=False):
     """Return (kind, words) if this looks like an emergency, else None. With no AI to judge, it is stricter."""
     said = plain(text)
@@ -66,9 +63,13 @@ def find_backup(text, ai_down=False):
 
 
 def find_phrase(text):
-    """Return (kind, phrase) if the reply contains a listed phrase, else None."""
+    """Return (kind, phrase) if the reply contains a listed phrase, else None.
+
+    It looks for the phrases of every language, whichever one the chat is using."""
     said = plain(text)
-    for kind, phrases in (("medical", EMERGENCY_PHRASES), ("crisis", CRISIS_PHRASES)):
+    packs = PACKS.values()
+    for kind, phrases in (("medical", EMERGENCY_PHRASES + [p for d in packs for p in d["emergency"]]),
+                          ("crisis", CRISIS_PHRASES + [p for d in packs for p in d["crisis"]])):
         for phrase in phrases:
             if plain(phrase) in said:
                 return kind, phrase

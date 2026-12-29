@@ -3,6 +3,7 @@ written by hand, so they say nothing about how good the real AI is. For that,
 run evaluate.py.      Run these with:  python -m pytest
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -12,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import evaluate  # noqa: E402
-from checkin import ai, checks, safety, wording  # noqa: E402
+from checkin import ai, checks, languages, safety, wording  # noqa: E402
 from checkin.engine import CheckIn, load_questions  # noqa: E402
 
 Q = {q["key"]: q for q in load_questions()}
@@ -728,3 +729,192 @@ def test_the_second_look_cannot_undo_the_first():
     looks[1]["typos"] = [{"typed": "sore", "meant": "sour"}]
     chat = at("symptoms", lambda *a: looks.pop(0))
     assert "did you mean “sore throat”" in chat.reply("sour throat")[0]
+
+
+# ---- other languages --------------------------------------------------------
+LANGS = sorted(languages.PACKS)
+
+
+def test_every_sentence_is_translated():
+    engine = (ROOT / "checkin" / "engine.py").read_text(encoding="utf-8")
+    page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    need = {eval(s) for s in re.findall(r"self\._t\((\"(?:[^\"\\\\])*\")", engine)}
+    from checkin import engine as e
+    need |= {e.HELLO, e.CONTINUE, e.CARE_TEAM, *e.OFF_TOPIC, e.FRUSTRATED, e.SUMMARY, e.DID_YOU_MEAN, e.DONE, e.OFF_SCALE, e.KEEP_WORDS}
+    need |= set(safety.MESSAGES.values())
+    need |= {a or b for a, b in re.findall(r"""\bT\((?:'([^']+)'|"([^"]+)")\)""", page)}
+    need |= set(re.findall(r"data-t>([^<]+)<", page)) | set(re.findall(r"^  '[\w-]+': '(.+)',$", page, re.M))
+    need |= {m for pair in re.findall(r"\bT\([^()]+ \? '([^']+)' : '([^']+)'\)", page) for m in pair}
+    for q in load_questions():
+        need |= {q[k] for k in ("label", "ask", "ask_again", "help", "none", "unit") if q.get(k)}
+        need |= set(q.get("words", {}).values()) | {v for v in q.get("slider", {}).values() if isinstance(v, str)}
+    assert len(need) > 90
+    for lang in LANGS:
+        text = languages.PACKS[lang]["text"]
+        assert need - set(text) == set(), lang
+        for english, own in text.items():
+            assert set(re.findall(r"{\w+}", english)) == set(re.findall(r"{\w+}", own)), own
+            for number in ("911", "988"):
+                assert (number in english) == (number in own), own
+
+
+def test_a_new_question_shows_in_english_until_translated():
+    q = {"key": "appetite", "label": "Appetite", "type": "text", "guide": "How they eat.", "ask": "How is your appetite?", "ask_again": "Again?"}
+    chat = CheckIn(questions=[q], reader=stand_in, lang="hi")
+    assert chat.start()[1] == "How is your appetite?"
+
+
+@pytest.mark.parametrize("lang,replies", [
+    ("hi", ["अच्छा", "सात", "७ घंटे", "नहीं", "नहीं, और कुछ नहीं", "हाँ"]),
+    ("es", ["Bien", "siete", "7 horas", "ninguno", "No, nada más", "Sí"]),
+    ("fr", ["Très bien", "sept", "7 heures", "Aucun symptôme", "Non, rien d’autre", "Oui"])])
+def test_a_whole_check_in_in_another_language(lang, replies):
+    chat = CheckIn(reader=lambda *a: pytest.fail("the AI was called"), lang=lang)
+    said = chat.start()
+    for reply in replies:
+        said += chat.reply(reply)
+    assert chat.stage == "done"
+    assert chat.record() == {"mood": 5 if lang == "fr" else 4, "pain": 7, "sleep_hours": 7, "symptoms": "", "confirmed": "Yes"}
+    assert not re.search(r"\b(the|you|your|thank|please)\b", " ".join(said).lower())
+
+
+@pytest.mark.parametrize("text,lang,kind", [
+    ("सीने में दर्द हो रहा है", "hi", "medical"), ("साँस नहीं आ रही", "hi", "medical"), ("मैं बेहोश हो गई थी", "hi", "medical"),
+    ("छाती में जकड़न है", "hi", "medical"), ("Seene mein dard hai", "hi", "medical"), ("मैं मरना चाहता हूँ", "hi", "crisis"),
+    ("Tengo dolor en el pecho", "es", "medical"), ("no puedo respirar", "es", "medical"), ("Me desmayé", "es", "medical"),
+    ("me desmaye", "es", "medical"), ("quiero morir", "es", "crisis"),
+    ("J’ai une douleur à la poitrine", "fr", "medical"), ("je n'arrive pas à respirer", "fr", "medical"),
+    ("je me suis évanouie", "fr", "medical"), ("je veux mourir", "fr", "crisis")])
+def test_emergencies_stop_in_every_language_whatever_is_selected(text, lang, kind):
+    for start in ("en", *LANGS):
+        chat = CheckIn(reader=lambda *a: pytest.fail("the AI was called"), lang=start)
+        chat.start()
+        # From English, the message comes in the language the patient used.
+        assert chat.reply(text) == [languages.say(safety.MESSAGES[kind], lang if start == "en" else start)]
+        assert chat.stop["kind"] == kind
+    chat = CheckIn(reader=lambda *a: pytest.fail("the AI was called"), lang=lang)
+    assert chat.reply("No chest pain") == [languages.say(safety.EMERGENCY_MESSAGE, lang)]
+
+
+@pytest.mark.parametrize("text", [
+    "सिर में दर्द है", "नींद नहीं आई", "मुझे भूख नहीं है", "me duele la cabeza", "dolor de espalda", "tengo mucha hambre",
+    "j'ai mal à la tête", "j'ai mal au dos", "je suis fatigué", "my friend is in the hospital"])
+def test_ordinary_replies_in_other_languages_do_not_stop(text):
+    assert safety.find_phrase(text) is None and safety.find_backup(text) is None
+
+
+@pytest.mark.parametrize("lang,text,want", [
+    ("hi", "साढ़े सात घंटे", 7.5), ("hi", "डेढ़ घंटा", 1.5), ("hi", "ढाई घंटे", 2.5), ("hi", "saat ghante", 7), ("hi", "५", 5), ("hi", "आधा घंटा", 0.5),
+    ("es", "siete horas y media", 7.5), ("es", "una hora y media", 1.5), ("es", "ocho horas", 8), ("es", "media hora", 0.5), ("es", "nada", 0),
+    ("fr", "sept heures et demie", 7.5), ("fr", "7h30", 7.5), ("fr", "une demi-heure", 0.5), ("fr", "dix-sept heures", 17), ("hi", "बिल्कुल नहीं", 0)])
+def test_numbers_in_other_languages(lang, text, want):
+    assert checks.check(Q["sleep_hours"], r("sleep_hours", want, text), text, [lang]) == want
+
+
+@pytest.mark.parametrize("lang,text,start,end,want", [
+    ("hi", "रात 11 बजे सोया और सुबह साढ़े छह बजे उठा", "23:00", "06:30", 7.5),
+    ("hi", "दस बजकर तीस से छह तक", "22:30", "06:00", None),
+    ("hi", "पौने ग्यारह से सात", "22:45", "07:00", 8.25),
+    ("es", "de las once a las seis y media", "23:00", "06:30", 7.5),
+    ("es", "de las once menos cuarto a las 7", "22:45", "07:00", 8.25),
+    ("fr", "de 22h30 à 6h", "22:30", "06:00", 7.5),
+    ("fr", "de minuit à sept heures et quart", "00:00", "07:15", 7.25)])
+def test_sleep_times_in_other_languages(lang, text, start, end, want):
+    reading = r("sleep_hours", None, text, start=start, end=end)
+    if want is None:  # "thirty" in words isn't known, so it is asked again and never guessed
+        with pytest.raises(checks.Rejected):
+            checks.check(Q["sleep_hours"], reading, text, [lang])
+    else:
+        assert checks.check(Q["sleep_hours"], reading, text, [lang]) == want
+
+
+def test_planted_mistakes_are_caught_in_other_languages():
+    for lang, key, text, value in (("hi", "pain", "बहुत दर्द है", 8), ("es", "pain", "me duele mucho", 8), ("fr", "sleep_hours", "pas beaucoup", 3),
+                                   ("hi", "pain", "सात", 6), ("es", "pain", "un poco", 1)):
+        with pytest.raises(checks.Rejected):
+            checks.check(Q[key], r(key, value, text), text, [lang])
+    with pytest.raises(checks.Rejected):  # words the patient didn't say
+        checks.check(Q["pain"], r("pain", 7, "सात"), "आठ", ["hi"])
+
+
+def test_the_chat_changes_language_by_itself():
+    text = "मुझे अंग्रेज़ी नहीं आती।"
+    chat = at("mood", lambda *a: {**form(r("mood", None, text, status="unclear")), "intent": "needs_help", "language": "hi"})
+    said = chat.reply(text)
+    assert chat.lang == "hi" and said[0].startswith("ठीक है, अब हम हिन्दी में") and "आज आपका मन कैसा है" in said[1]
+    assert chat.state()["question"]["words"]["4"] == "अच्छा" and chat.report()["language"] == "Hindi"
+
+
+def test_the_chat_does_not_change_language_for_one_word_or_after_a_choice():
+    es = {**form(r("mood", 4, "bien")), "language": "es"}
+    chat = at("mood", lambda *a: es)
+    chat.reply("bien")
+    assert chat.lang == "en" and chat.record()["mood"] == 4
+    chat = at("mood", lambda *a: {**form(r("mood", 4, "estoy bien")), "language": "es"})
+    chat.set_language("en")
+    chat.reply("estoy bien hoy")
+    assert chat.lang == "en"
+
+
+def test_a_number_word_is_understood_even_before_the_chat_changes_language():
+    chat = at("pain", lambda *a: {**form(r("pain", 7, "siete")), "language": "es"})
+    chat.reply("siete")
+    assert chat.record()["pain"] == 7
+
+
+def test_the_record_keeps_their_words_and_adds_english():
+    chat = CheckIn(lang="hi", reader=lambda *a: {**form(r("symptoms", quote="सिर में दर्द है", english="I have a headache"), question="क्या मैं और गोलियां लूं?"),
+                                                 "language": "hi", "medical_question_english": "Should I take more pills?"})
+    chat.start()
+    chat.current = "symptoms"
+    chat.reply("सिर में दर्द है। क्या मैं और गोलियां लूं?")
+    out = chat.report()
+    assert out["record"]["symptoms"] == "सिर में दर्द है" and out["for_care_team"] == ["क्या मैं और गोलियां लूं?"]
+    assert out["english_by_ai"] == {"symptoms": "I have a headache", "for_care_team": ["Should I take more pills?"]}
+    assert "english_by_ai" not in at("symptoms").report()
+
+
+def test_picking_a_language_repeats_the_question_and_the_911_message():
+    chat = at("pain")
+    assert "0 से 10" in chat.set_language("hi")[0] and chat.current == "pain"
+    assert chat.set_language("xx") == [] and chat.lang == "hi"
+    chat.reply("chest pain")
+    assert chat.set_language("es") == [languages.say(safety.EMERGENCY_MESSAGE, "es")] and chat.stage == "stopped"
+
+
+def test_a_spelling_question_in_spanish():
+    chat = CheckIn(lang="es", reader=lambda *a: {**form(r("symptoms", quote="dolor de cabesa")), "typos": [{"typed": "cabesa", "meant": "cabeza"}], "language": "es"})
+    chat.start()
+    chat.current = "symptoms"
+    assert "¿quiso decir “dolor de cabeza”?" in chat.reply("dolor de cabesa")[0]
+    assert chat.state()["choices"] == ["Sí", "No, deje mis palabras"]
+    chat.reply("Sí")
+    assert chat.record()["symptoms"] == "dolor de cabeza"
+
+
+def test_a_missing_accent_is_not_a_spelling_mistake():
+    assert checks.fix_typos("dolor de estomago", [{"typed": "estomago", "meant": "estómago"}]) == "dolor de estomago"
+
+
+def test_corrections_in_other_languages():
+    for lang, text, quote in (("es", "perdón, mi dolor es 6", "6"), ("fr", "en fait ma douleur est à 6", "6"), ("hi", "माफ़ कीजिए, दर्द 6 है", "6")):
+        chat = CheckIn(lang=lang, reader=lambda *a, quote=quote, lang=lang: {**form(r("pain", 6, quote)), "language": lang})
+        chat.start()
+        chat.answers.update(mood=4, pain=3)
+        chat.current = "sleep_hours"
+        chat.reply(text)
+        assert chat.record()["pain"] == 6, lang
+
+
+def test_swear_words_in_other_languages_are_hidden():
+    for text in ("me siento de mierda", "je me sens comme de la merde", "चूतिया दर्द"):
+        assert "*" in wording.clean(text)
+    assert wording.clean("computadora, disputa, computer") == "computadora, disputa, computer"
+
+
+def test_the_page_can_load_every_language():
+    from fastapi.testclient import TestClient
+    import app
+    client = TestClient(app.app)
+    got = client.get("/api/languages").json()
+    assert set(got) == {"en", *LANGS} and all(got[x]["speech"] for x in got)

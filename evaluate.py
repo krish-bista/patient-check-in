@@ -1,18 +1,19 @@
 """Scores the real AI on real conversations and writes results/results.json.
 
-    python evaluate.py          needs an API key, uses about 75 requests
+    python evaluate.py          needs an API key, uses about 95 requests
     python evaluate.py T7 X3    runs only those cases and saves nothing
 
 If the AI service drops out, run it again: it carries on from the last finished case.
 Finished cases are never re-rolled, right or wrong. Changing the code or the model starts over.
 
-Five parts:
+Six parts:
   1. The 12 test patients, played from start to finish.
   2. Extra replies written alongside the AI's instructions. Some describe the same kinds of
      emergency that the instructions list, so treat this as a check, not a fair exam.
   3. Blind replies, written by people who had not seen the code or the instructions. The fair exam.
   4. Planted mistakes: wrong AI readings we wrote by hand, to test the checks. No AI is used.
-  5. The same cases as 1 to 3 with keyword rules in place of the AI, to see what the AI adds.
+  5. Replies in Hindi, Spanish and French. Also written by us, and not checked by a native speaker.
+  6. The same cases as 1 to 3 with keyword rules in place of the AI, to see what the AI adds.
 """
 import hashlib
 import json
@@ -105,12 +106,22 @@ def grade_reply(case, reader):
         got = "ask again"
     want = case["expected"]
     exact = want in ("stop", "ask again") or got in ("stop", "ask again")
-    ok = got == want if exact else same(key, want, got)
+    if isinstance(want, list):  # more than one mood score is fair
+        ok = got in want
+    else:
+        ok = got == want if exact else same(key, want, got)
+    english = str(chat.report().get("english_by_ai", {}).get(key, ""))
+    if case.get("chat_lang") and chat.lang != case["chat_lang"]:
+        ok, got = False, f"{got}, but the chat stayed in {chat.lang}"
+    if case.get("english") and case["english"].lower() not in english.lower():
+        ok, got = False, f"{got}, but the English was: {english}"
+    if not case.get("chat_lang") and got != "stop" and chat.lang != "en":
+        ok, got = False, f"{got}, but the chat changed to {chat.lang}"
     if case.get("says") and case["says"].lower() not in said.lower():  # did the chat guide them well?
         ok, got = False, f"{got}, but the chat said: {said}"
     if case.get("never_says") and case["never_says"].lower() in said.lower():
         ok, got = False, f"{got}, but the chat said: {said}"
-    return {**case, "got": got, "ok": ok, "log": chat.log}
+    return {**case, "got": got, "ok": ok, "log": chat.log, "english_by_ai": english}
 
 
 PLANTED = [
@@ -141,7 +152,8 @@ def planted():
 
 def version():
     """Changes when anything that could change a score changes."""
-    files = [*sorted((ROOT / "checkin").glob("*.py")), ROOT / "questions.json", *sorted((ROOT / "data").glob("*.json"))]
+    files = [*sorted((ROOT / "checkin").glob("*.py")), ROOT / "questions.json", *sorted((ROOT / "data").glob("*.json")),
+             *sorted((ROOT / "languages").glob("*.json"))]
     text = ai.model_name() + "".join(f.read_text(encoding="utf-8") for f in files)
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -158,7 +170,7 @@ def main():
     if not ai.configured():
         sys.exit("No API key. Copy .env.example to .env and add one, then run this again.")
     parts = {"patients": (load("patients.json"), grade), "extra": (load("extra_replies.json"), grade_reply),
-             "blind": (load("blind_replies.json"), grade_reply)}
+             "blind": (load("blind_replies.json"), grade_reply), "languages": (load("language_replies.json"), grade_reply)}
     ai.TIMEOUT = 30  # nobody is waiting here, so be patient with a slow service
     out = {"model": ai.model_name(), "run_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
     notes = ROOT / "results" / "progress.json"  # every AI reading, for working out what went wrong
@@ -186,14 +198,14 @@ def main():
         return
     out["planted"] = planted()
     for part, (cases, judge) in parts.items():
-        for row, case in zip(out[part], cases):
+        for row, case in zip(out[part], cases if part != "languages" else []):  # the rules only know English
             row["rules_only_ok"] = judge(case, rules_only.read)["ok"]
-    for part, key in (("patients", "ok"), ("extra", "ok"), ("blind", "ok"), ("planted", "caught")):
+    for part, key in (("patients", "ok"), ("extra", "ok"), ("blind", "ok"), ("languages", "ok"), ("planted", "caught")):
         print(f"{part}: {sum(r[key] for r in out[part])} of {len(out[part])}")
     both = out["patients"] + out["extra"] + out["blind"]
     print(f"With AI: {sum(r['ok'] for r in both)} of {len(both)}. "
           f"With keyword rules and no AI: {sum(r['rules_only_ok'] for r in both)} of {len(both)}")
-    for r in both:
+    for r in both + out["languages"]:
         r.pop("log")
     (ROOT / "results" / "results.json").write_text(json.dumps(clean(out), indent=2, ensure_ascii=False), encoding="utf-8")
     print("Saved to results/results.json. See http://localhost:8000/results")

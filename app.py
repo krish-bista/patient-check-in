@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from checkin import ai
+from checkin import ai, languages
 from checkin.engine import CheckIn
 from checkin.wording import SWEARS
 
@@ -25,6 +25,7 @@ class Said(BaseModel):
     key: str = ""
     value: float = 0
     patient: str = ""
+    lang: str = "en"
     heard: list[str] = []
 
 
@@ -48,13 +49,18 @@ def find(sid):
 def start(said: Said):
     sid = secrets.token_hex(8)
     known = {p["id"] for p in patients()}  # made-up test patients only, never a real name
-    sessions[sid] = CheckIn(patient=said.patient if said.patient in known else "")
+    sessions[sid] = CheckIn(patient=said.patient if said.patient in known else "", lang=said.lang)
     return {**answer(sid, sessions[sid].start()), "ai_ready": ai.configured(), "model": ai.model_name(), "swears": SWEARS}
 
 
 @app.post("/api/{sid}/reply")
 def reply(sid: str, said: Said):
     return answer(sid, find(sid).reply(said.text, said.heard[:20]))
+
+
+@app.post("/api/{sid}/language")
+def language(sid: str, said: Said):
+    return answer(sid, find(sid).set_language(said.lang))
 
 
 @app.post("/api/{sid}/skip")
@@ -70,6 +76,13 @@ def choose(sid: str, said: Said):
 @app.post("/api/{sid}/change")
 def change(sid: str, said: Said):
     return answer(sid, find(sid).change(said.key))
+
+
+@app.get("/api/languages")
+def all_languages():
+    """What the page needs to show itself in each language."""
+    english = {"en": {"name": "English", "speech": "en-CA", "text": {}}}
+    return english | {code: {k: p[k] for k in ("name", "speech", "text")} for code, p in languages.PACKS.items()}
 
 
 @app.get("/api/results")

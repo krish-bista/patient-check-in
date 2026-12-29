@@ -51,6 +51,8 @@ fetch('/api/results').then(r => r.json()).then(d => {
   count(d.extra, 'ok', 'extra replies we wrote while building, handled right');
   const blind = d.blind || [];
   if (blind.length) count(blind, 'ok', 'blind replies, handled right');
+  const spoken = d.languages || [];
+  if (spoken.length) count(spoken, 'ok', 'Hindi, Spanish and French replies, handled right');
   count(d.planted, 'caught', 'planted AI mistakes caught by the checks');
   const all = [...d.patients, ...d.extra, ...blind];
   if (all[0].rules_only_ok !== undefined) {
@@ -65,6 +67,9 @@ fetch('/api/results').then(r => r.json()).then(d => {
     list.map(r => ({cells: [r.question, r.reply, show(r.expected), show(r.got), mark(r.rules_only_ok)], ok: r.ok, yes: 'Right', no: 'Wrong'})));
   if (blind.length) replies('Blind replies', 'Written by people who had not seen the code or the AI’s instructions. This is the fairest test.', blind);
   replies('Extra replies', 'Written by us while building, so this is a check and not a fair exam.', d.extra);
+  if (spoken.length) table('Other languages', 'Hindi, Spanish and French, written by us. The answer stays in the patient’s words, with the AI’s English for the care team.',
+    ['What it tests', 'Reply', 'Got', 'English by AI', 'With AI'],
+    spoken.map(r => ({cells: [r.tests, r.reply, show(r.got), r.english_by_ai || ''], ok: r.ok, yes: 'Right', no: 'Wrong'})));
   table('Planted mistakes', 'Wrong readings we wrote by hand, to prove the checks work. No AI is used in this part.', ['Mistake', 'What the check said', ''],
     d.planted.map(r => ({cells: [r.mistake, r.why], ok: r.caught, yes: 'Caught', no: 'Missed'})));
 });

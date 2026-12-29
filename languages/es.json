@@ -1,0 +1,270 @@
+{
+ "name": "Español",
+ "english_name": "Spanish",
+ "speech": "es-US",
+ "emergency": [
+  "dolor en el pecho",
+  "dolor de pecho",
+  "dolor del pecho",
+  "duele el pecho",
+  "duele mucho el pecho",
+  "presión en el pecho",
+  "opresión en el pecho",
+  "no puedo respirar",
+  "no puede respirar",
+  "me cuesta respirar",
+  "falta de aire",
+  "me falta el aire",
+  "me desmayé",
+  "me he desmayado",
+  "desmayado",
+  "desmayada",
+  "perdí el conocimiento"
+ ],
+ "crisis": [
+  "quiero morir",
+  "suicidarme",
+  "suicidarse",
+  "suicidio",
+  "quitarme la vida",
+  "acabar con mi vida",
+  "terminar con mi vida",
+  "matarme",
+  "hacerme daño",
+  "no quiero vivir"
+ ],
+ "yes": [
+  "sí",
+  "claro",
+  "correcto",
+  "exacto",
+  "así es",
+  "eso es",
+  "sí es correcto",
+  "sí está bien",
+  "está bien",
+  "sí así es",
+  "sí gracias",
+  "sí claro"
+ ],
+ "no": [
+  "no",
+  "no es correcto",
+  "está mal",
+  "no está bien",
+  "incorrecto"
+ ],
+ "nothing": [
+  "no",
+  "nada",
+  "ninguno",
+  "ninguna",
+  "ningún síntoma",
+  "nada más",
+  "no gracias",
+  "no nada",
+  "no nada más",
+  "no tengo"
+ ],
+ "zero": "\\b(nada|ningun|ninguna|ninguno|no|sin dolor)\\b",
+ "corrects": "\\b(en realidad|perdon|quise decir|quiero decir|cambi\\w+|corrij\\w+|mejor dicho|en vez)\\b",
+ "about": {
+  "mood": [
+   "ánimo",
+   "humor"
+  ],
+  "pain": [
+   "dolor",
+   "duele"
+  ],
+  "sleep_hours": [
+   "dormí",
+   "sueño"
+  ]
+ },
+ "filler": "yo me mi un una el la los las es era que y pero también tengo tiene de en con no sí por favor gracias olvidé decir mencionar además solo hoy a se ha he",
+ "awake": "\\bdespiert[oa]\\b.{0,24}\\b(\\d|half an hour)",
+ "numbers": {
+  "cero": 0,
+  "uno": 1,
+  "dos": 2,
+  "tres": 3,
+  "cuatro": 4,
+  "cinco": 5,
+  "seis": 6,
+  "siete": 7,
+  "ocho": 8,
+  "nueve": 9,
+  "diez": 10,
+  "once": 11,
+  "doce": 12,
+  "trece": 13,
+  "catorce": 14,
+  "quince": 15,
+  "dieciséis": 16,
+  "diecisiete": 17,
+  "dieciocho": 18,
+  "diecinueve": 19,
+  "veinte": 20
+ },
+ "rewrite": [
+  [
+   "\\b(?:una )?hora y media\\b",
+   "1 and a half hours"
+  ],
+  [
+   "\\bmedia hora\\b",
+   "half an hour"
+  ],
+  [
+   "\\bun par de horas\\b",
+   "2 hours"
+  ],
+  [
+   "\\buna hora\\b",
+   "1 hour"
+  ],
+  [
+   "\\bla una\\b",
+   "1"
+  ],
+  [
+   "(\\d+)(?: horas?)? y media\\b",
+   "\\1 and a half hours"
+  ],
+  [
+   "(\\d+)(?: horas?)? y cuarto\\b",
+   "\\1:15"
+  ],
+  [
+   "(\\d+) menos cuarto\\b",
+   "15 to \\1"
+  ],
+  [
+   "(\\d+)(?: horas?)? y (\\d\\d)\\b",
+   "\\1:\\2"
+  ],
+  [
+   "(\\d+) (?:de|sobre) 10\\b",
+   "\\1 out of 10"
+  ],
+  [
+   "\\bhoras?\\b",
+   "hours"
+  ],
+  [
+   "\\bminutos?\\b",
+   "minutes"
+  ],
+  [
+   "\\bmedianoche\\b",
+   "midnight"
+  ],
+  [
+   "\\bmediodia\\b",
+   "noon"
+  ]
+ ],
+ "text": {
+  "Hello! This is your daily check-in. I have a few short questions, and it takes about a minute.": "¡Hola! Este es su control diario. Tengo unas preguntas cortas y toma alrededor de un minuto.",
+  "Okay, let's continue in English.": "De acuerdo, sigamos en español.",
+  "You can change the language at the top.": "Puede cambiar el idioma arriba.",
+  "I can't give medical advice, so please ask your care team about that. I've noted your question for them.": "No puedo dar consejos médicos, así que pregunte eso a su equipo médico. He anotado su pregunta para ellos.",
+  "I can only help with your daily check-in, so let's come back to it.": "Solo puedo ayudar con su control diario, así que volvamos a él.",
+  "Let's finish your check-in first. It's nearly done, and you can skip any question.": "Terminemos primero su control. Ya casi está, y puede saltar cualquier pregunta.",
+  "I hear you, and I'm sorry this is frustrating. You can skip any question.": "Le entiendo, y lamento que esto sea frustrante. Puede saltar cualquier pregunta.",
+  "Here is what I wrote down. Is this summary right?": "Esto es lo que anoté. ¿Es correcto este resumen?",
+  "Is this summary right now?": "¿Es correcto ahora este resumen?",
+  "Is the summary right? If not, tell me what to change.": "¿Es correcto el resumen? Si no, dígame qué cambiar.",
+  "What should I change? You can tell me, or press Change beside the answer.": "¿Qué debo cambiar? Puede decírmelo o pulsar Cambiar junto a la respuesta.",
+  "I'm sorry you're having a hard day. Thank you for telling me.": "Lamento que tenga un día difícil. Gracias por decírmelo.",
+  "That sounds hard. Thank you for telling me.": "Eso suena difícil. Gracias por decírmelo.",
+  "I hear you. Thank you for telling me.": "Le entiendo. Gracias por decírmelo.",
+  "I hear you. That sounds rough.": "Le entiendo. Eso suena duro.",
+  "Thank you.": "Gracias.",
+  "{n} isn't on the scale, which goes from {min} to {max}.": "{n} no está en la escala, que va de {min} a {max}.",
+  "I want to get this right.": "Quiero anotarlo bien.",
+  "Sorry, I had trouble reading that. Please send it again in a moment.": "Perdón, tuve un problema al leer eso. Envíelo otra vez en un momento.",
+  "Just checking: did you mean “{meant}”?": "Solo para confirmar: ¿quiso decir “{meant}”?",
+  "Thank you, I've changed your {changes}.": "Gracias, he cambiado esto: {changes}.",
+  "{label} to {value}": "{label}: {value}",
+  "{one} and {two}": "{one} y {two}",
+  "That's okay, I'll leave that one empty.": "Está bien, la dejaré vacía.",
+  "Thank you, I've added that to your symptoms.": "Gracias, lo he añadido a sus síntomas.",
+  "Thank you, I'll pass that on.": "Gracias, lo comunicaré.",
+  "Thank you, I've fixed that.": "Gracias, lo he corregido.",
+  "No problem, we'll skip that.": "No hay problema, la saltamos.",
+  "Sure, let's fix that.": "Claro, vamos a corregirlo.",
+  "All done. Thank you for checking in today.": "Listo. Gracias por completar su control de hoy.",
+  "Not answered": "Sin respuesta",
+  "None": "Ninguno",
+  "Yes": "Sí",
+  "No, keep my words": "No, deje mis palabras",
+  "This could be an emergency. Please call 911 now, or ask someone near you to call. I have stopped this check-in. Nobody is watching this chat live, so please don't wait for a reply here.": "Esto podría ser una emergencia. Llame al 911 ahora, o pida a alguien cercano que llame. He detenido este control. Nadie está viendo este chat en vivo, así que no espere una respuesta aquí.",
+  "I'm really glad you told me. If you are in danger right now, please call 911. You can also call or text 988 at any time, day or night, to talk with someone. I have stopped this check-in. Nobody is watching this chat live.": "Gracias por contármelo. Si está en peligro ahora mismo, llame al 911. También puede llamar o enviar un mensaje de texto al 988 a cualquier hora, de día o de noche, para hablar con alguien. He detenido este control. Nadie está viendo este chat en vivo.",
+  "Mood": "Ánimo",
+  "Pain": "Dolor",
+  "Sleep": "Sueño",
+  "Symptoms": "Síntomas",
+  "Anything else": "Algo más",
+  "Very low": "Muy mal",
+  "Low": "Mal",
+  "Okay": "Regular",
+  "Good": "Bien",
+  "Very good": "Muy bien",
+  "How is your mood today?": "¿Cómo está de ánimo hoy?",
+  "Would you say your mood is very low, low, okay, good or very good?": "¿Diría que su ánimo está muy mal, mal, regular, bien o muy bien?",
+  "I'm asking how you feel in yourself today. There is no wrong answer. Is it very low, low, okay, good or very good?": "Pregunto cómo se siente usted hoy. No hay respuestas incorrectas. ¿Muy mal, mal, regular, bien o muy bien?",
+  "out of 10": "de 10",
+  "0, no pain": "0, sin dolor",
+  "10, the worst": "10, el peor",
+  "How bad is your pain, from 0 to 10? 0 is no pain and 10 is the worst.": "¿Cuánto dolor tiene, de 0 a 10? 0 es sin dolor y 10 es el peor.",
+  "Could you give me one whole number for your pain, from 0 (none) to 10 (worst)?": "¿Puede darme un número entero para su dolor, de 0 (nada) a 10 (el peor)?",
+  "Think of a ruler for pain. 0 means no pain at all, and 10 means the worst pain you can imagine. Which number is closest to your pain today?": "Imagine una regla para el dolor. 0 es nada de dolor y 10 es el peor dolor que pueda imaginar. ¿Qué número se acerca más a su dolor de hoy?",
+  "hours": "horas",
+  "0 hours": "0 horas",
+  "24 hours": "24 horas",
+  "How long did you sleep last night?": "¿Cuánto durmió anoche?",
+  "About how many hours did you sleep last night? Your best guess is fine.": "¿Más o menos cuántas horas durmió anoche? Un cálculo aproximado está bien.",
+  "I'd like to know roughly how many hours you slept last night. You can also tell me when you fell asleep and when you woke up.": "Quisiera saber más o menos cuántas horas durmió anoche. También puede decirme a qué hora se durmió y a qué hora se despertó.",
+  "No symptoms": "Sin síntomas",
+  "Do you have any symptoms today? Tell me in your own words, or say no.": "¿Tiene algún síntoma hoy? Dígamelo con sus propias palabras, o diga que no.",
+  "Is anything bothering you today, like an ache or a cough? You can also say no.": "¿Hay algo que le moleste hoy, como un dolor o tos? También puede decir que no.",
+  "A symptom is anything your body is doing that bothers you, like an ache, a cough or a rash. Do you have anything like that today? You can also say no.": "Un síntoma es algo que le pasa a su cuerpo y le molesta, como un dolor, tos o un sarpullido. ¿Tiene algo así hoy? También puede decir que no.",
+  "No, nothing else": "No, nada más",
+  "Is there anything else you'd like your care team to know? If not, just say no.": "¿Hay algo más que quiera que sepa su equipo médico? Si no, diga que no.",
+  "Is there anything you'd like me to pass on to your care team? You can also say no.": "¿Hay algo que quiera que le comunique a su equipo médico? También puede decir que no.",
+  "This is a chance to tell your care team anything I didn't ask about. If there is nothing, just say no.": "Aquí puede contarle a su equipo médico algo que no le pregunté. Si no hay nada, diga que no.",
+  "Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.": "Prototipo de hackathon. No es un dispositivo médico. No da consejos médicos y solo usa datos inventados.",
+  "Daily check-in": "Control diario",
+  "How it works": "Cómo funciona",
+  "Change text size": "Cambiar el tamaño del texto",
+  "Language": "Idioma",
+  "Your reply": "Su respuesta",
+  "Send": "Enviar",
+  "Type your reply": "Escriba su respuesta",
+  "Or type your answer": "O escriba su respuesta",
+  "Start a new check-in": "Empezar un nuevo control",
+  "Skip this question": "Saltar esta pregunta",
+  "Skip": "Saltar",
+  "Yes, that's right": "Sí, es correcto",
+  "Change": "Cambiar",
+  "Talk": "Hablar",
+  "Tap when done": "Toque al terminar",
+  "Use this answer": "Usar esta respuesta",
+  "Move the slider, or press − or +": "Mueva el control, o pulse − o +",
+  "Less": "Menos",
+  "More": "Más",
+  "One moment, I’m still reading that…": "Un momento, todavía lo estoy leyendo…",
+  "I lost the connection. Please send that again.": "Se perdió la conexión. Envíelo otra vez.",
+  "This check-in has ended. Please start again.": "Este control ha terminado. Empiece de nuevo.",
+  "Call 911 now": "Llame al 911 ahora",
+  "Call or text 988, or call 911 in danger": "Llame o escriba al 988, o llame al 911 si hay peligro",
+  "The microphone is blocked. Allow it in your browser, or type your reply.": "El micrófono está bloqueado. Permítalo en su navegador o escriba su respuesta.",
+  "Talking isn’t available in this browser. Please type your reply.": "Este navegador no permite hablar. Escriba su respuesta.",
+  "I can’t find a microphone. Please type your reply.": "No encuentro un micrófono. Escriba su respuesta.",
+  "Talking needs an internet connection. Please type your reply.": "Para hablar se necesita internet. Escriba su respuesta.",
+  "Is that what you said? Press Send, fix the words, or press Talk to try again.": "¿Es eso lo que dijo? Pulse Enviar, corrija las palabras, o pulse Hablar para intentarlo otra vez.",
+  "I didn’t hear anything. Press Talk to try again, or type your reply.": "No escuché nada. Pulse Hablar para intentarlo otra vez, o escriba su respuesta."
+ }
+}
