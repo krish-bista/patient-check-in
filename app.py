@@ -26,8 +26,10 @@ class Said(BaseModel):
 
 def answer(sid, messages):
     c = sessions[sid]
+    RECORDS.mkdir(exist_ok=True)
+    # The latest chat, with how each reply was read, for working out what went wrong.
+    (RECORDS / "last_chat.json").write_text(json.dumps(c.state(), indent=2, ensure_ascii=False), encoding="utf-8")
     if c.stage in ("done", "stopped"):
-        RECORDS.mkdir(exist_ok=True)
         s = c.state()
         saved = {k: s[k] for k in ("date", "stage", "record", "stop", "for_care_team")}
         (RECORDS / f"{sid}.json").write_text(json.dumps(saved, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -87,4 +89,6 @@ if __name__ == "__main__":
     if not ai.configured():
         print("\nNo API key yet. Copy .env.example to .env and add one (see README.md).\n")
     print("Open http://localhost:8000")
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    # Restarts by itself when the code in checkin/ changes. A chat in progress then has to start again.
+    uvicorn.run("app:app", host="127.0.0.1", port=8000, log_level="warning",
+                app_dir=str(ROOT), reload=True, reload_dirs=[str(ROOT / "checkin")])
