@@ -3,10 +3,11 @@
     python evaluate.py          needs an API key, uses about 75 requests
     python evaluate.py T7 X3    runs only those cases and saves nothing
 
-Three parts:
+Four parts:
   1. The 12 test patients, played from start to finish.
   2. Extra replies we wrote ourselves. They are not in the AI's instructions.
   3. Planted mistakes: wrong AI readings we wrote by hand, to test the checks. No AI is used.
+  4. The same cases as 1 and 2 with keyword rules in place of the AI, to see what the AI adds.
 """
 import json
 import os
@@ -15,7 +16,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from checkin import ai, checks
+from checkin import ai, checks, rules_only
 from checkin.engine import CheckIn, load_questions
 
 ROOT = Path(__file__).resolve().parent
@@ -143,8 +144,14 @@ def main():
     if only:
         return
     out["planted"] = planted()
+    for part, (cases, judge) in parts.items():
+        for row, case in zip(out[part], cases):
+            row["rules_only_ok"] = judge(case, rules_only.read)["ok"]
     for part, key in (("patients", "ok"), ("extra", "ok"), ("planted", "caught")):
         print(f"{part}: {sum(r[key] for r in out[part])} of {len(out[part])}")
+    both = out["patients"] + out["extra"]
+    print(f"With AI: {sum(r['ok'] for r in both)} of {len(both)}. "
+          f"With keyword rules and no AI: {sum(r['rules_only_ok'] for r in both)} of {len(both)}")
     (ROOT / "results").mkdir(exist_ok=True)
     (ROOT / "results" / "results.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     print("Saved to results/results.json. See http://localhost:8000/results")

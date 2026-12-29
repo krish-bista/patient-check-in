@@ -207,3 +207,11 @@ def test_request_to_the_ai_service(monkeypatch):
     assert sent == ["json_schema", "json_schema", "json_object"]
     assert [x["field"] for x in seen["readings"]] == ["mood"]
     assert seen["emergency"] == "none" and seen["medical_question"] is None
+
+
+def test_rules_only_version_runs_every_case():
+    """It should be a fair opponent: right on easy cases, and it never crashes."""
+    from checkin import rules_only
+    rows = [evaluate.grade(p, rules_only.read) for p in evaluate.load("patients.json")]
+    [evaluate.grade_reply(c, rules_only.read) for c in evaluate.load("extra_replies.json")]
+    assert rows[0]["ok"] and sum(r["ok"] for r in rows) >= 6

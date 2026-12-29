@@ -39,6 +39,7 @@ The AI never writes anything the patient sees. Every sentence is fixed text in `
 | `checkin/checks.py` | The checks on the AI |
 | `checkin/engine.py` | The conversation and the record |
 | `app.py`, `static/` | The web server and the screens |
+| `checkin/rules_only.py` | A version with no AI, used only for comparison in the scores |
 | `evaluate.py`, `data/` | Scores the AI on 12 test patients and 16 extra replies |
 | `tests/` | Tests for the code around the AI, using a stand-in for the AI |
 
