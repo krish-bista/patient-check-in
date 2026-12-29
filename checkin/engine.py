@@ -440,8 +440,8 @@ class CheckIn:
         value = int(value) if value == int(value) else value
         shown = f"{value} {q.get('unit', '')}".strip()
         self.log.append({"reply": shown, "question": self.current,
-                         "steps": [f"{q['label']}: {value}, chosen on the slider, so no AI was needed."]})
-        self._store(self.current, value, f"(chose {shown} on the slider)")
+                         "steps": [f"{q['label']}: {value}, picked by tapping, so no AI was needed."]})
+        self._store(self.current, value, f"(picked {shown})")
         return [self._thanks(self.current) + " " + self._next_question()]
 
     def change(self, key):

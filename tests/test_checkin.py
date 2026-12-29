@@ -320,7 +320,7 @@ def test_slider():
     chat = at("pain")
     chat.choose(0)
     assert chat.record()["pain"] == 0 and chat.current == "sleep_hours"
-    assert "slider" in chat.report()["patient_words"]["pain"]
+    assert "picked" in chat.report()["patient_words"]["pain"]
     for wrong in (25, -1, 7.3, float("nan"), float("inf")):
         chat.choose(wrong)
         assert chat.current == "sleep_hours"
