@@ -6,11 +6,13 @@
 If the AI service drops out, run it again: it carries on from the last finished case.
 Finished cases are never re-rolled, right or wrong. Changing the code or the model starts over.
 
-Four parts:
+Five parts:
   1. The 12 test patients, played from start to finish.
-  2. Extra replies we wrote ourselves. They are not in the AI's instructions.
-  3. Planted mistakes: wrong AI readings we wrote by hand, to test the checks. No AI is used.
-  4. The same cases as 1 and 2 with keyword rules in place of the AI, to see what the AI adds.
+  2. Extra replies written alongside the AI's instructions. Some describe the same kinds of
+     emergency that the instructions list, so treat this as a check, not a fair exam.
+  3. Blind replies, written by people who had not seen the code or the instructions. The fair exam.
+  4. Planted mistakes: wrong AI readings we wrote by hand, to test the checks. No AI is used.
+  5. The same cases as 1 to 3 with keyword rules in place of the AI, to see what the AI adds.
 """
 import hashlib
 import json
@@ -148,7 +150,8 @@ def main():
     only = {a.upper() for a in sys.argv[1:]}
     if not ai.configured():
         sys.exit("No API key. Copy .env.example to .env and add one, then run this again.")
-    parts = {"patients": (load("patients.json"), grade), "extra": (load("extra_replies.json"), grade_reply)}
+    parts = {"patients": (load("patients.json"), grade), "extra": (load("extra_replies.json"), grade_reply),
+             "blind": (load("blind_replies.json"), grade_reply)}
     out = {"model": ai.model_name(), "run_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
     notes = ROOT / "results" / "progress.json"  # every AI reading, for working out what went wrong
     notes.parent.mkdir(exist_ok=True)
@@ -168,7 +171,7 @@ def main():
                     notes.write_text(json.dumps(saved, indent=2, ensure_ascii=False), encoding="utf-8")
             out[part].append(row)
             detail = "" if row["ok"] else f"   got {row.get('got', row.get('record'))}  {row.get('wrong', '')}"
-            print(("PASS " if row["ok"] else "FAIL ") + f"{case['id']:4} {case['tests']}{detail}", flush=True)
+            print(("PASS " if row["ok"] else "FAIL ") + f"{case['id']:4} {case.get('tests', case.get('reply'))}{detail}", flush=True)
             if not row["ok"]:
                 show_why(row)
     if only:
@@ -177,9 +180,9 @@ def main():
     for part, (cases, judge) in parts.items():
         for row, case in zip(out[part], cases):
             row["rules_only_ok"] = judge(case, rules_only.read)["ok"]
-    for part, key in (("patients", "ok"), ("extra", "ok"), ("planted", "caught")):
+    for part, key in (("patients", "ok"), ("extra", "ok"), ("blind", "ok"), ("planted", "caught")):
         print(f"{part}: {sum(r[key] for r in out[part])} of {len(out[part])}")
-    both = out["patients"] + out["extra"]
+    both = out["patients"] + out["extra"] + out["blind"]
     print(f"With AI: {sum(r['ok'] for r in both)} of {len(both)}. "
           f"With keyword rules and no AI: {sum(r['rules_only_ok'] for r in both)} of {len(both)}")
     for r in both:

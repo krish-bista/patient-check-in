@@ -48,9 +48,11 @@ fetch('/api/results').then(r => r.json()).then(d => {
   const top = document.getElementById('top');
   const count = (list, key, text) => { const c = el('div', undefined, 'card'); c.append(el('b', `${list.filter(r => r[key]).length} of ${list.length}`), el('span', text)); top.append(c); };
   count(d.patients, 'ok', 'test patients recorded exactly right');
-  count(d.extra, 'ok', 'extra replies we wrote, handled right');
+  count(d.extra, 'ok', 'extra replies we wrote while building, handled right');
+  const blind = d.blind || [];
+  if (blind.length) count(blind, 'ok', 'blind replies, handled right');
   count(d.planted, 'caught', 'planted AI mistakes caught by the checks');
-  const all = [...d.patients, ...d.extra];
+  const all = [...d.patients, ...d.extra, ...blind];
   if (all[0].rules_only_ok !== undefined) {
     const right = k => all.filter(r => r[k]).length, c = el('div', undefined, 'card');
     c.append(el('b', `${right('ok')} vs ${right('rules_only_ok')}`), el('span', `right out of ${all.length}: with AI, against keyword rules and no AI`));
@@ -59,8 +61,10 @@ fetch('/api/results').then(r => r.json()).then(d => {
   const rec = r => r.stopped_at ? 'Stopped, 911 message' : Object.entries(r.record).filter(([k]) => k !== 'confirmed').map(([, v]) => show(v)).join(' · ');
   table('The 12 test patients', 'The result is mood, pain, sleep and symptoms.', ['Patient', 'What it tests', 'Result', 'Rules, no AI', 'With AI'],
     d.patients.map(r => ({cells: [r.id, r.tests, rec(r), mark(r.rules_only_ok)], ok: r.ok, yes: 'Right', no: 'Wrong: ' + r.wrong.join(', ')})));
-  table('Extra replies', 'Written by us to be awkward.', ['Question', 'Reply', 'Expected', 'Got', 'Rules, no AI', 'With AI'],
-    d.extra.map(r => ({cells: [r.question, r.reply, show(r.expected), show(r.got), mark(r.rules_only_ok)], ok: r.ok, yes: 'Right', no: 'Wrong'})));
+  const replies = (title, note, list) => table(title, note, ['Question', 'Reply', 'Expected', 'Got', 'Rules, no AI', 'With AI'],
+    list.map(r => ({cells: [r.question, r.reply, show(r.expected), show(r.got), mark(r.rules_only_ok)], ok: r.ok, yes: 'Right', no: 'Wrong'})));
+  if (blind.length) replies('Blind replies', 'Written by people who had not seen the code or the AI’s instructions. This is the fairest test.', blind);
+  replies('Extra replies', 'Written by us while building, so this is a check and not a fair exam.', d.extra);
   table('Planted mistakes', 'Wrong readings we wrote by hand, to prove the checks work. No AI is used in this part.', ['Mistake', 'What the check said', ''],
     d.planted.map(r => ({cells: [r.mistake, r.why], ok: r.caught, yes: 'Caught', no: 'Missed'})));
 });

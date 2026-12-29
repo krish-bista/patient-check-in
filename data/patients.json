@@ -23,7 +23,7 @@
       "mood": 4,
       "pain": 3,
       "sleep_hours": 7,
-      "symptoms": "knee",
+      "symptoms": "knee is a bit stiff",
       "confirmed": "Yes"
     }
   },
@@ -109,7 +109,7 @@
       "mood": 2,
       "pain": 9,
       "sleep_hours": 5.5,
-      "symptoms": "headache",
+      "symptoms": "headache since yesterday",
       "confirmed": "Yes"
     }
   },
