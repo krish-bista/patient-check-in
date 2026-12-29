@@ -92,6 +92,7 @@ def of_script(text):
     return "hi" if "hi" in PACKS and hindi and hindi * 2 > all_letters else None
 
 
-def of_phrase(phrase):
-    """The language whose emergency list has this phrase, or None for English."""
-    return next((code for code, p in PACKS.items() if phrase in p["emergency"] + p["crisis"]), None)
+def of_phrase(phrase, english=()):
+    """The one language whose emergency list has this phrase. None for English, or if it is said in more than one."""
+    found = [code for code, p in PACKS.items() if phrase in p["emergency"] + p["crisis"]]
+    return found[0] if len(found) == 1 and phrase not in english else None

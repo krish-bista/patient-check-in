@@ -28,7 +28,8 @@
   --base:200ms;
   /* How a reply arrives. chat.js reads these too, so keep them in ms. */
   --wait-least:350ms;       /* the skeleton shows for at least this long, so it never flickers */
-  --write-after:150ms;      /* the conversation slides up first, then the words start */
+  --slide:320ms;            /* the conversation moving up when a reply lands */
+  --write-after:200ms;      /* the slide has all but settled, then the words begin */
   --write-word:120ms;       /* one word fading in */
   --write-gap:35ms;         /* from one word to the next */
   --write-most:900ms;       /* a whole reply, from the first word to the last. Long ones use a shorter gap */

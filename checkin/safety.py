@@ -9,8 +9,9 @@ import re
 
 from .languages import PACKS, plain
 
-EMERGENCY_PHRASES = ["chest pain", "chestpain", "can't breathe", "cannot breathe", "can not breathe", "fainted"]
+EMERGENCY_PHRASES = ["chest pain", "chestpain", "can't breathe", "cannot breathe", "can not breathe", "fainted", "overdose"]
 CRISIS_PHRASES = ["kill myself", "end my life", "want to die", "suicidal"]
+ENGLISH = EMERGENCY_PHRASES + CRISIS_PHRASES
 
 # A safety net for emergencies said in other words. It runs after the AI has had its turn, and
 # it still works when the AI can't be reached. Like the rule above, it doesn't try to spot "no" or "not".

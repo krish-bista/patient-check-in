@@ -108,14 +108,16 @@ function slide(node, was) {
   const by = was - topOf(node);
   if (Math.abs(by) < 1 || still()) return;
   sliding = $('scroll').firstElementChild.animate([{transform: `translateY(${by}px)`}, {transform: 'none'}],
-    {duration: pace('--base'), easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim()});
+    {duration: pace('--slide'), easing: getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim()});
 }
 let fresh = null;  // the first thing said in the latest answer
 function toEnd() {
   const box = $('scroll');
   box.scrollTop = box.scrollHeight;
   // If it doesn't all fit, start from the top of what was just said, clear of the fade at the edge.
-  if (fresh && fresh.offsetTop - 28 < box.scrollTop) box.scrollTop = fresh.offsetTop - 28;
+  // The 911 and 988 screen has no fade, and its buttons need the room.
+  const room = fresh && fresh.matches('.stop') ? 8 : 28;
+  if (fresh && fresh.offsetTop - room < box.scrollTop) box.scrollTop = fresh.offsetTop - room;
   edges();
 }
 // Text fades out at an edge of the conversation only when there is more of it past that edge.
@@ -173,12 +175,14 @@ async function act(path, body, mine, {secret, typed} = {}) {  // secret: a passw
   // Keep the height the answers had, so the question stays where it is while the patient waits.
   const asked = document.querySelector('.now') || $('chat').lastElementChild, was = topOf(asked);
   const calm = card || $('report').firstChild;  // a record is under the conversation, so there is no question to hold still
-  if (!calm) $('chat').style.minHeight = $('answers').getBoundingClientRect().bottom - topOf($('chat')) + 'px';
+  // Only as far as the screen goes: answers further down were never seen, and holding their height would leave a blank screen.
+  const end = Math.min($('answers').getBoundingClientRect().bottom, $('scroll').getBoundingClientRect().bottom - 12);
+  if (!calm) $('chat').style.minHeight = end - topOf($('chat')) + 'px';
   $('answers').replaceChildren();
   document.querySelectorAll('.sum button').forEach(b => b.remove());
   const bubble = mine && add(el('div', 'msg me', secret ? '••••••' : clean(mine)));
   const wait = add(skeleton()), least = pause(pace('--wait-least'));
-  fresh = card;
+  fresh = card || bubble || wait;
   toEnd();
   if (!calm) slide(asked, was);
   const slow = setTimeout(() => { wait.append(el('p', '', T('One moment, I’m still reading that…'))); toEnd(); }, 5000);
@@ -263,13 +267,17 @@ function show(s, wait, bubble) {
     fresh = over && last ? box : fresh || box;  // nothing may push the 911 message out of view
   });
   if (!begun) fresh = document.querySelector('.now');  // on a small screen the first question matters more than the hello
-  if (s.stage === 'confirming' && !s.choices) summary();
+  const lands = begun ? fresh : fresh && fresh.querySelector('.ask');
+  if (s.stage === 'confirming' && !s.choices) {
+    summary();
+    if (innerHeight <= 700) fresh = document.querySelector('.now .ask') || fresh;  // room for the button under the summary
+  }
   if (s.stage === 'done' || over) record(over);
   controls();
   log();
   toEnd();
   if (written) write(boxes, [$('answers'), $('report'), ...(s.stage === 'confirming' && !s.choices ? [$('chat').lastElementChild] : [])]);
-  if (!over && fresh) slide(begun ? fresh : fresh.querySelector('.ask'), was);
+  if (!over && lands) slide(lands, was);
   aloud = (over ? [fresh.querySelector('h2').textContent + '.'] : []).concat(s.messages,
     s.stage === 'confirming' && !s.choices ? s.summary.map(r => `${r.label}: ${r.shown}.`) : []);
   say();
