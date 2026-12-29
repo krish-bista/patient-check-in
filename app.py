@@ -1,4 +1,5 @@
 """Starts the check-in at http://localhost:8000"""
+import copy
 import json
 import secrets
 from pathlib import Path
@@ -18,6 +19,8 @@ RECORDS = ROOT / "records"
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 sessions = {}
+past = {}  # each chat as it was before every question, for the Go back button
+GO_BACK = "Okay, let's go back."
 
 
 class Said(BaseModel):
@@ -35,7 +38,18 @@ def answer(sid, messages):
     (RECORDS / "last_chat.json").write_text(json.dumps(c.state(), indent=2, ensure_ascii=False), encoding="utf-8")
     if c.stage in ("done", "stopped"):
         (RECORDS / f"{sid}.json").write_text(json.dumps(c.report(), indent=2, ensure_ascii=False), encoding="utf-8")
-    return {"id": sid, "messages": messages, **c.state()}
+        past.pop(sid, None)
+    return {"id": sid, "messages": messages, **c.state(), "can_go_back": bool(past.get(sid))}
+
+
+def step(sid, action):
+    """Do one thing in a chat, and remember how it was before if that moved the chat on."""
+    c = find(sid)
+    before = copy.deepcopy(c)
+    messages = action(c)
+    if (c.stage, c.current) != (before.stage, before.current):
+        past.setdefault(sid, []).append(before)
+    return answer(sid, messages)
 
 
 def find(sid):
@@ -54,22 +68,39 @@ def start(said: Said):
 
 @app.post("/api/{sid}/reply")
 def reply(sid: str, said: Said):
-    return answer(sid, find(sid).reply(said.text, said.heard[:20]))
+    return step(sid, lambda c: c.reply(said.text, said.heard[:20]))
 
 
 @app.post("/api/{sid}/skip")
 def skip(sid: str):
-    return answer(sid, find(sid).skip())
+    return step(sid, lambda c: c.skip())
 
 
 @app.post("/api/{sid}/choose")
 def choose(sid: str, said: Said):
-    return answer(sid, find(sid).choose(said.value))
+    return step(sid, lambda c: c.choose(said.value))
 
 
 @app.post("/api/{sid}/change")
 def change(sid: str, said: Said):
-    return answer(sid, find(sid).change(said.key))
+    return step(sid, lambda c: c.change(said.key))
+
+
+@app.post("/api/{sid}/back")
+def back(sid: str):
+    """Undo the last answer, for a slip of the hand. An emergency stop can't be undone."""
+    c = find(sid)
+    if c.stage in ("done", "stopped") or not past.get(sid):
+        return answer(sid, [])
+    c = past[sid].pop()
+    c.log = sessions[sid].log + [{"reply": "(pressed Go back)", "question": sessions[sid].current or "summary",
+                                  "steps": ["The last answer was undone."]}]
+    if c.typo and c.stage == "asking" and c.typo["field"] == c.current:  # the question is asked afresh
+        c.answers.pop(c.current, None)
+        c.words.pop(c.current, None)
+    c.typo, c.typos, c.typos_asked, c.asked_again = None, [], set(), 0
+    sessions[sid] = c
+    return answer(sid, [f"{GO_BACK} " + (c.by_key[c.current]["ask"] if c.current else "Is this summary right?")])
 
 
 @app.get("/api/results")

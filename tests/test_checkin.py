@@ -728,3 +728,45 @@ def test_the_second_look_cannot_undo_the_first():
     looks[1]["typos"] = [{"typed": "sore", "meant": "sour"}]
     chat = at("symptoms", lambda *a: looks.pop(0))
     assert "did you mean “sore throat”" in chat.reply("sour throat")[0]
+
+
+# ---- the Go back button ----------------------------------------------------
+@pytest.fixture
+def web(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import app
+    monkeypatch.setattr(app, "RECORDS", tmp_path)
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    app.sessions[sid].reader = stand_in
+    return lambda path, **body: client.post(f"/api/{sid}/{path}", json=body).json()
+
+
+def test_go_back_undoes_a_slip(web):
+    assert not web("back")["can_go_back"]
+    web("reply", text="Good")
+    slip = web("choose", value=9)
+    assert slip["record"]["pain"] == 9 and slip["can_go_back"]
+    undone = web("back")
+    assert undone["question"]["key"] == "pain" and undone["record"]["pain"] == "" and undone["record"]["mood"] == 4
+    assert web("choose", value=2)["record"]["pain"] == 2
+    web("skip")
+    assert web("back")["question"]["key"] == "sleep_hours"
+
+
+def test_go_back_from_the_summary_and_from_a_change(web):
+    for _ in range(4):
+        web("skip")
+    assert web("reply", text="No")["stage"] == "confirming"
+    assert web("back")["question"]["key"] == "anything_else"
+    web("reply", text="No")
+    web("change", key="pain")
+    kept = web("back")
+    assert kept["stage"] == "confirming" and "summary right" in kept["messages"][0]
+
+
+def test_an_emergency_stop_cannot_be_undone(web):
+    web("reply", text="Good")
+    assert web("reply", text="I had chest pain")["stage"] == "stopped"
+    after = web("back")
+    assert after["stage"] == "stopped" and not after["can_go_back"]

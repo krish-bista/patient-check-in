@@ -20,6 +20,8 @@ You need Python 3.10 or newer and a free AI key.
 
 To answer by voice, press **Talk** and allow the microphone. This works in Chrome, Edge and Safari.
 
+For weak eyesight or shaky hands, press **Make this easier to see and use**, or **Aa** at the top. It has bigger text, stronger contrast, bigger buttons and questions read aloud. The choices are remembered on that device. **Go back** undoes the last answer, and a second tap by accident is ignored.
+
 Press **How it works** to see how each reply was read, and to pick a made-up test patient.
 
 ## How it works
