@@ -37,6 +37,8 @@ def _load(path):
     d["numbers"] = {plain(w): n for w, n in d["numbers"].items()}
     d["about"] = {k: [plain(w) for w in words] for k, words in d["about"].items()}
     d["filler"] = set(letters(d["filler"]).split())
+    for key in ("same", "not_same", "create", "guest", "no_id"):
+        d[key] = {letters(w) for w in d[key]}
     for key in ("zero", "corrects", "awake"):
         d[key] = re.compile(d[key].replace(r"\b", EDGE))
     d["rewrite"] = [(re.compile(a.replace(r"\b", EDGE)), b) for a, b in d["rewrite"]]
@@ -60,7 +62,7 @@ def say(text, lang, **values):
 def translate(question, lang):
     """A question from questions.json with everything the patient sees in this language."""
     out = dict(question)
-    for key in ("label", "ask", "ask_again", "help", "none", "unit"):
+    for key in ("label", "ask", "ask_again", "ask_more", "follow_up", "help", "none", "unit"):
         if out.get(key):
             out[key] = say(out[key], lang)
     if out.get("words"):

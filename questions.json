@@ -9,6 +9,7 @@
     "flag": {"up_to": 1},
     "words": {"1": "Very low", "2": "Low", "3": "Okay", "4": "Good", "5": "Very good"},
     "ask": "How is your mood today?",
+    "follow_up": "Last time your mood was {last}. Is it the same today?",
     "ask_again": "Would you say your mood is very low, low, okay, good or very good?",
     "help": "I'm asking how you feel in yourself today. There is no wrong answer. Is it very low, low, okay, good or very good?"
   },
@@ -24,6 +25,7 @@
     "slider": {"step": 1, "low": "0, no pain", "high": "10, the worst"},
     "guide": "Pain from 0 (none) to 10 (worst). The patient must give a number, or say they have no pain.",
     "ask": "How bad is your pain, from 0 to 10? 0 is no pain and 10 is the worst.",
+    "follow_up": "Last time your pain was {last}. Is it the same today?",
     "ask_again": "Could you give me one whole number for your pain, from 0 (none) to 10 (worst)?",
     "help": "Think of a ruler for pain. 0 means no pain at all, and 10 means the worst pain you can imagine. Which number is closest to your pain today?"
   },
@@ -38,6 +40,7 @@
     "slider": {"step": 0.5, "low": "0 hours", "high": "24 hours"},
     "guide": "Hours slept last night, as a number of hours or as the times they fell asleep and woke up.",
     "ask": "How long did you sleep last night?",
+    "follow_up": "Last time you slept {last}. Was it the same last night?",
     "ask_again": "About how many hours did you sleep last night? Your best guess is fine.",
     "help": "I'd like to know roughly how many hours you slept last night. You can also tell me when you fell asleep and when you woke up."
   },
@@ -48,6 +51,8 @@
     "none": "No symptoms",
     "guide": "Anything physical the patient notices, in their own words.",
     "ask": "Do you have any symptoms today? Tell me in your own words, or say no.",
+    "follow_up": "Last time you told me: “{last}”. Is that still bothering you?",
+    "ask_more": "Do you have any new symptoms today? Tell me in your own words, or say no.",
     "ask_again": "Is anything bothering you today, like an ache or a cough? You can also say no.",
     "help": "A symptom is anything your body is doing that bothers you, like an ache, a cough or a rash. Do you have anything like that today? You can also say no."
   },

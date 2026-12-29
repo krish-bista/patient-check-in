@@ -44,8 +44,11 @@ MESSAGES = {"medical": EMERGENCY_MESSAGE, "crisis": CRISIS_MESSAGE}
 # Used on top of those when there is no AI to judge, so these can be broader.
 NO_AI_PATTERNS = [
     r"\bpass(ed|ing) out\b", r"\bchest ?p[ain]{3}s?\b", r"\bchest\b.{0,20}\b(killing|burn\w*)\b", r"\bthroat\b.{0,14}\bclos(ing|ed)\b",
+    r"\bheart attack\b", r"\b(having|had|have) (a |another )?(\w+ )?stroke\b", r"\boverdos\w*|\btook too many (pills|tablets)\b",
+    r"\bbleeding (really |very |so )?(badly|heavily|a lot)\b", r"\b(arm|leg|face|side)\b.{0,16}\bnumb\b",
 ]
 CRISIS_PATTERNS = [
+    r"\bcant go on (any ?more|like this|living)\b",
     r"\b(end(ing)? it all|suicide|killing myself|take my own life|better off dead|dont want to (be here|live)( any ?more)?)\b",
     r"\b(want|wanted|going|need|about) to (hurt|harm|cut) myself\b|\b(hurting|harming|cutting) myself\b",
 ]

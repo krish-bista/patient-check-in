@@ -162,18 +162,19 @@ async function call(path, body) {
   return r.json();
 }
 
-async function act(path, body, mine) {
+async function act(path, body, mine, secret) {  // secret: a password, so never show it
   if (busy) return;
   const mine_run = run;  // if another check-in starts while waiting, this answer is dropped
   busy = true;
   const spoke = !!(body && body.heard && body.heard.length);
   hush();
   if ($('text').value === spoken.text) $('text').value = '';  // spoken, then answered another way
+  if (state && state.secret) $('text').value = '';  // a half-typed password must not show up in the next box
   $('send').disabled = true;
   $('choices').replaceChildren();
   $('slider').replaceChildren();
   document.querySelectorAll('.sum button').forEach(b => b.remove());
-  if (mine) add(el('div', 'msg me', clean(mine)));
+  if (mine) add(el('div', 'msg me', secret ? '••••••' : clean(mine)));
   const wait = el('div', 'msg bot', '…');
   add(wait);
   const slow = setTimeout(() => { wait.textContent = T('One moment, I’m still reading that…'); }, 5000);
@@ -241,7 +242,7 @@ function summary() {
 function record() {
   const box = el('div', 'card record');
   const when = new Date(state.finished_at || state.started_at).toLocaleString('en-US', {dateStyle: 'medium', timeStyle: 'short'});
-  box.append(el('h2', '', 'Record for the care team'), el('p', 'who', `Patient ${state.patient}, ${when}${state.language === 'English' ? '' : ', chat in ' + state.language}`));
+  box.append(el('h2', '', 'Record for the care team'), el('p', 'who', `Patient ${state.name ? `${state.name} (${state.patient})` : state.patient}, ${when}${state.language === 'English' ? '' : ', chat in ' + state.language}`));
   if (state.look_first.length) box.append(el('p', 'first', 'Look at first: ' + state.look_first.join(', ')));
   const t = el('table');
   const english = state.english_by_ai || {};
@@ -257,6 +258,7 @@ function record() {
   if (state.stop) row('stopped by', `“${state.stop.patient_words}”`);
   state.for_care_team.forEach((q, i) => row('patient asks', `“${q}”`, '', (english.for_care_team || [])[i]));
   box.append(t);
+  if (!state.saved) box.append(el('p', 'who', 'Guest check-in: shown here only, not saved.'));
   add(box);
 }
 
@@ -291,20 +293,18 @@ function controls() {
   c.replaceChildren();
   $('slider').replaceChildren();
   $('form').hidden = over;
-  $('text').placeholder = state.stage === 'asking' && state.question.slider ? T('Or type your answer') : T('Type your reply');
+  $('text').type = state.secret ? 'password' : 'text';
+  $('text').placeholder = state.secret ? T('Type your password') : state.stage === 'asking' && !state.choices && state.question.slider ? T('Or type your answer') : T('Type your reply');
   if (over) c.append(button(T('Start a new check-in'), () => start(), 'main'));
-  else if (state.stage === 'confirming' && state.choices) {
-    state.choices.forEach((w, i) => c.append(button(w, () => act(id + '/reply', {text: w}, w), i ? '' : 'main')));
-    c.append(...talkButton());
+  else if (state.choices) {
+    state.choices.forEach((w, i) => c.append(button(w, () => act(id + '/reply', {text: w}, w), i || state.stage === 'name' ? '' : 'main')));
+    if (state.secret) c.firstChild.className = '';  // typing the password is the main thing here
+    else c.append(...talkButton());
+    if (state.stage === 'asking' && !state.question.extra) c.append(button(T('Skip this question'), () => act(id + '/skip', {}, T('Skip'))));
   }
   else if (state.stage === 'confirming') c.append(button(T("Yes, that's right"), () => act(id + '/reply', {text: T('Yes')}, T('Yes')), 'main'), ...talkButton());
   else {
     const q = state.question;
-    if (state.choices) {
-      state.choices.forEach((w, i) => c.append(button(w, () => act(id + '/reply', {text: w}, w), i ? '' : 'main')));
-      c.append(...talkButton());
-      return progress();
-    }
     if (q.slider) $('slider').append(slider(q));
     c.append(...talkButton());
     if (q.none) c.append(button(q.none, () => act(id + '/reply', {text: q.none}, q.none)));
@@ -410,6 +410,8 @@ async function start() {
   $('choices').replaceChildren();
   $('chat').replaceChildren();
   $('form').hidden = false;
+  $('text').type = 'text';
+  $('text').value = '';
   const wait = el('div', 'msg bot', '…');
   add(wait);
   try {
@@ -429,8 +431,10 @@ $('form').onsubmit = e => {
   const t = $('text').value.trim();
   if (!t || busy) return;
   const said = t === spoken.text ? spoken.heard : [];  // if they fixed the words, trust what they typed
+  // If a password was typed after the ID, show only the ID.
+  const typedId = state.signing_in && t.match(/\bp?[\s-]*\d{4}\b/i);
   $('text').value = '';
-  act(id + '/reply', {text: t, heard: said}, t);
+  act(id + '/reply', {text: t, heard: said}, typedId ? typedId[0].trim() : t, state.secret);
 };
 $('how').onclick = () => {
   const open = $('panel').hidden;

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from checkin import ai, languages
 from checkin.engine import CheckIn
+from checkin.memory import Memory
 from checkin.wording import SWEARS
 
 ROOT = Path(__file__).resolve().parent
@@ -18,6 +19,7 @@ RECORDS = ROOT / "records"
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 sessions = {}
+memory = Memory(RECORDS / "patients.db")
 
 
 class Said(BaseModel):
@@ -31,6 +33,8 @@ class Said(BaseModel):
 
 def answer(sid, messages):
     c = sessions[sid]
+    if c.memory and not c.signed_in:  # a guest, or not signed in yet: nothing is saved
+        return {"id": sid, "messages": messages, **c.state()}
     RECORDS.mkdir(exist_ok=True)
     # The latest chat, with how each reply was read, for working out what went wrong.
     (RECORDS / "last_chat.json").write_text(json.dumps(c.state(), indent=2, ensure_ascii=False), encoding="utf-8")
@@ -49,7 +53,9 @@ def find(sid):
 def start(said: Said):
     sid = secrets.token_hex(8)
     known = {p["id"] for p in patients()}  # made-up test patients only, never a real name
-    sessions[sid] = CheckIn(patient=said.patient if said.patient in known else "", lang=said.lang)
+    # A test patient does one check-in, so there is nothing to remember. Everyone else can sign in.
+    test = said.patient if said.patient in known else ""
+    sessions[sid] = CheckIn(patient=test, lang=said.lang, memory=None if test else memory)
     return {**answer(sid, sessions[sid].start()), "ai_ready": ai.configured(), "model": ai.model_name(), "swears": SWEARS}
 
 

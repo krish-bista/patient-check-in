@@ -7,11 +7,13 @@ Answers that need no AI, such as "0", "zero" or the slider, skip step 2.
 """
 import json
 import re
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 
 from . import ai, languages, safety
 from .checks import Outside, Rejected, check, fix_typos, plain_answer, was_said
+from .memory import find_id
 from .wording import clean, swears
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +31,26 @@ KEEP_WORDS = "No, keep my words"
 KEEP = {"no", "nope", "no thanks", "no thank you", "no thats right", "no thats what i meant", "no its right", "no keep my words"}
 # A yes to "did you mean ...?" is only a yes if it says nothing else.
 YES_WORDS = set("yes yep yeah yup correct right sorry exactly please ok okay i did do meant mean that thats it its is what was the".split())
+# The same for a yes to "is it the same today?".
+SAME_WORDS = YES_WORDS | set("still same about as last time before pretty much bothers bothering me does".split())
+SAME = {"yes", "yep", "yeah", "yup", "same", "still", "correct"}
+SIGN_IN = ("name", "identify", "offer", "password", "new_password", "repeat_password")
+SECRET = SIGN_IN[3:]  # steps where the reply is a password
+SHORTEST_PASSWORD = 4
+MAX_TRIES = 3
+# "My name is Rosa", "just call me Rosa please": keep only the name.
+NAME_START = re.compile(r"^(?:(?:hi|hello|yes|just|you can|please|my names?(?: is)?|call me|im|i am|its|it is|the names?|me llamo|mi nombre es|soy|"
+                        r"je mappelle|mon nom est|je suis|mera naam|मेरा नाम|मैं)\b[\s,]*)+", re.I)
+NAME_END = re.compile(r"[\s,]*(?:\bplease|\bis fine|\bpor favor|\bsil vous plait|\bhai|(?<=\s)है|(?<=\s)हूँ)?[\s.!,।]*$", re.I)
+CREATE = re.compile(r"\b(create|make|new|first time|sign up|register)\b")
+GUEST = re.compile(r"(?<!not a )\b(guest|skip|without)\b")
+LOST_ID = re.compile(r"\b(forgot\w*|lost|remember|not new)\b")
+NO_CHANGE = {"no change", "no difference", "unchanged", "no its the same", "no the same", "no still the same"}
+NOT_SAME = {"nah", "not really", "not the same", "no not the same", "its not the same", "its different", "different", "no its different"}
+GONE = re.compile(r"\b(gone|went away|goes away|going away|better|stopped|no longer|no more|not any ?more|cleared up|healed|disappeared)\b")
+GONE_WORDS = "gone went goes going away better stopped longer more any anymore cleared up healed disappeared completely bit little lot much feels feel it"
+COMPARES = set("worse better more less lower higher shorter longer".split())
+HELP = re.compile(r"^(help|help me|what|why|huh|i dont (understand|know|want (a password|one|to))|what do you mean)\b.{0,25}$")
 CORRECTS = re.compile(r"\b(actually|sorry|i meant|correction|change|wait|instead|should be|supposed to be|not \d+)\b")
 # Words that carry no news of their own, for telling whether a reply says more than one thing.
 FILLER = set("i im ive a an the my me is are was it its this that and also but so no not yes oh just too have has had got to of in on "
@@ -45,10 +67,16 @@ def load_questions():
 
 
 class CheckIn:
-    def __init__(self, questions=None, reader=None, patient="", lang="en"):
+    def __init__(self, questions=None, reader=None, patient="", lang="en", memory=None):
         # "Anything else" always comes last, wherever a new question is added.
         self.questions = sorted(questions or load_questions(), key=lambda q: bool(q.get("extra")))
         self.patient = patient or "Demo"
+        self.memory = memory   # the database of earlier check-ins, or None to start without asking for an ID
+        self.signed_in = False
+        self.name = ""         # what the patient asked to be called
+        self.tries, self.new_password = 0, None
+        self.past = {}         # key -> the answer from last time
+        self.asked_as = "ask"  # which wording we are waiting on: ask, follow_up or ask_more
         self.lang = lang if lang in languages.NAMES else "en"
         self.picked = self.lang != "en"  # the patient chose the language, so the chat never changes it by itself
         self.reads = []        # languages other than English that the latest reply may be in
@@ -62,7 +90,7 @@ class CheckIn:
         self.outside = None    # a number the patient gave that isn't on the scale
         self.current = None    # key of the question we are waiting on
         self.asked_again = 0
-        self.stage = "asking"  # asking, confirming, done, stopped
+        self.stage = "asking"  # the SIGN_IN steps, asking, confirming, done, stopped
         self.confirmed = False
         self.typo = None       # a symptom to check with the patient: {"field", "typed", "meant"}
         self.typos = []        # likely typos in the symptoms that the patient hasn't settled yet
@@ -84,7 +112,17 @@ class CheckIn:
         return languages.translate(self.by_key[key], self.lang)
 
     def start(self):
+        if self.memory:
+            return [self._t(HELLO), *self._go("identify")]
         return [self._t(HELLO), self._next_question()]
+
+    def _ask(self):
+        """The current question, in the wording that fits: about last time, about anything new, or the plain one."""
+        q = self._q(self.current)
+        if self.asked_as == "follow_up":
+            last = self._shown(q, self.past[q["key"]])
+            return q["follow_up"].format(last=clean(last if q["type"] == "text" else last.lower()))
+        return q.get(self.asked_as) or q["ask"]
 
     def set_language(self, lang):
         """The patient picked a language, so say the last thing again in it."""
@@ -96,11 +134,13 @@ class CheckIn:
         if self.stage == "stopped":
             return [self._t(safety.MESSAGES[self.stop["kind"]])]
         if self.stage == "done":
-            return [self._t(DONE)]
+            return [self._all_done()]
+        if self.stage in SIGN_IN:
+            return [self._t(CONTINUE) + " " + self._sign_in_prompt()]
         if self.typo:
             again = self._t(DID_YOU_MEAN, meant=clean(self.typo["meant"]))
         else:
-            again = self._q(self.current)["ask"] if self.current else self._t(SUMMARY)
+            again = self._ask() if self.current else self._t(SUMMARY)
         return [self._t(CONTINUE) + " " + again]
 
     def _follow(self, lang, note):
@@ -117,7 +157,9 @@ class CheckIn:
             if q["key"] not in self.answers or (q["type"] == "text" and not self._asked(q["key"])):
                 self.current = q["key"]
                 self._mark(q["key"])
-                return self._q(q["key"])["ask"]
+                # Nothing to follow up on if it was skipped last time, or there were no symptoms.
+                self.asked_as = "follow_up" if q.get("follow_up") and self.past.get(q["key"]) not in (None, "") else "ask"
+                return self._ask()
         self.current, self.stage = None, "confirming"
         return self._t(SUMMARY)
 
@@ -171,7 +213,10 @@ class CheckIn:
             return []
         self.outside = None
         self.reads = [] if self.lang == "en" else [self.lang]
-        step = {"reply": text, "question": self.current or "summary", "steps": []}
+        secret = self.stage in SECRET
+        # People may type a password on the ID line, so only the ID itself is ever logged there.
+        shown = "(password)" if secret else find_id(text) or "(sign-in reply)" if self.stage in SIGN_IN else text
+        step = {"reply": shown, "question": self.current or "summary", "steps": []}
         self.log.append(step)
         note = step["steps"].append
 
@@ -185,8 +230,24 @@ class CheckIn:
             self._follow(languages.of_phrase(hit[1]), note)
             return self._halt(hit[0], text, "phrase")
         note("Safety rule: no emergency phrase.")
-        self._follow(languages.of_script(text), note)
+        if not secret:
+            self._follow(languages.of_script(text), note)
         short, own = languages.letters(text), languages.PACKS.get(self.lang)  # own: the patient's words for yes and no
+
+        if self.stage in SIGN_IN:
+            return self._sign_in(everything, short, own, note)
+        still = False
+        if self.asked_as == "follow_up" and self.stage == "asking":
+            same = self._same_as_last(text, short, own)
+            if same == "yes":
+                return self._keep_last(note)
+            if same == "no":
+                note("Not the same as last time, so the chat asked the full question.")
+                self.asked_as = "ask"
+                return [self._t("Thank you.") + " " + self._ask()]
+            # "Yes, and now a cough too": keep the old symptom as well as what the AI finds in the reply.
+            still = self.by_key[self.current]["type"] == "text" and not GONE.search(short) and (
+                re.match(r"(yes|yep|yeah|yup|still)\b", short) or own and any(short.startswith(w + " ") for w in own["yes"]))
 
         if self.stage == "confirming" and not self.typo and (
                 short in PLAIN_YES or own and short in own["yes"] | {languages.letters(self._t("Yes, that's right"))}):
@@ -255,6 +316,9 @@ class CheckIn:
             note("AI: this may be an emergency said in other words. Stopped.")
             return self._halt(seen["emergency"], text, "ai")
 
+        self.asked_as = "ask"
+        if still:
+            self._store_last(note)
         out = []
         if seen["medical_question"]:
             asked = seen["medical_question"]
@@ -266,6 +330,163 @@ class CheckIn:
             return out + self._anything_else(text, seen, note)
         handle = self._confirming if self.stage == "confirming" else self._asking
         return out + handle(text, seen, note)
+
+    # ---- patients we have met before ------------------------------------------
+    def _sign_in_prompt(self):
+        if self.stage == "name":
+            return self._t("What would you like me to call you? A first name or a nickname is fine.")
+        if self.stage == "password":
+            return self._t("Please type your password for {id}.", id=self.patient)
+        if self.stage == "new_password":
+            return self._t("Choose a quick password with at least {n} characters. Please don't use one you use elsewhere.", n=SHORTEST_PASSWORD)
+        if self.stage == "repeat_password":
+            return self._t("Please type the same password once more.")
+        if self.stage == "offer":
+            return self._t("Would you like a patient ID, so I can remember you next time? If not, continue as a guest and nothing will be saved.")
+        return self._t("Do you have a patient ID? Type it here. If not, you can create one, or continue as a guest.")
+
+    def _go(self, stage, first=""):
+        """Move to another sign-in step and ask its question."""
+        self.stage = stage
+        if stage in ("identify", "offer", "new_password"):
+            self.patient, self.name, self.tries, self.new_password = "Guest", "", 0, None
+        return [f"{first} {self._sign_in_prompt()}".strip()]
+
+    def _sign_in(self, text, short, own, note):
+        """Patient ID and password, a new ID, or a guest. No AI is used, and passwords are never logged."""
+        backup = safety.find_backup(text, ai_down=True)
+        if backup:
+            note(f"Backup phrases, which need no AI: found “{backup[1]}”. Stopped.")
+            return self._halt(backup[0], text, "backup")
+        if self.stage == "name":
+            return self._name(text, short, own, note)
+        code = next((c for c, p in languages.PACKS.items() if self._says(short, p["create"] | p["guest"] | p["no_id"])), None)
+        if code and self.stage not in SECRET:
+            self._follow(code, note)
+        theirs = languages.PACKS.get(code, {"create": (), "guest": (), "no_id": ()})
+        pressed = lambda label: short == languages.letters(self._t(label))
+        if pressed("Continue as guest") or self.stage in SECRET and short in {"guest", "as guest", "skip"}:
+            return self._be_guest(note)
+        if self.stage in SECRET:
+            return self._go("identify") if pressed("Go back") else self._password(text, note)
+
+        pid = find_id(text)
+        if pid:
+            if not self.memory.exists(pid):
+                note(f"{pid} is not in the database.")
+                return [self._t("I can't find the ID {id}. Please check it and try again, create a new one, or continue as a guest.", id=pid)]
+            note(f"Found {pid}. Asked for the password.")
+            self.patient = pid
+            return self._go("password")
+        yes = re.match(r"(yes|yep|yeah|yup|sure|ok|okay|please)\b", short) or own and short in own["yes"]
+        no = bool(re.match(r"(no|nope|nah)\b", short)) or own and short in own["no"]
+        lost = LOST_ID.search(short) or self._says(short, theirs["no_id"])
+        if pressed("Create a patient ID") or not lost and not no and self._says(short, theirs["create"]) or CREATE.search(short) and not lost and not no or self.stage == "offer" and yes:
+            note("The patient wants an ID.")
+            return self._go("new_password")
+        if GUEST.search(short) or self._says(short, theirs["guest"]) or self.stage == "offer" and no:
+            return self._be_guest(note)
+        if no or lost or CREATE.search(short):
+            note("No patient ID, so the chat offered to make one.")
+            return self._go("offer")
+        note("No patient ID in this reply, so the chat asked again.")
+        return [self._t("Please type your patient ID. It looks like P-1234. You can also create one, or continue as a guest.")]
+
+    @staticmethod
+    def _says(short, phrases):
+        return any(f" {p} " in f" {short} " for p in phrases)
+
+    def _be_guest(self, note):
+        note("Guest: nothing is saved.")
+        self._go("identify")  # forget any ID typed so far
+        self.stage = "asking"
+        return [self._t("Okay, you're a guest today, so nothing will be saved."), self._next_question()]
+
+    def _password(self, text, note):
+        # These can never be chosen as a password, so they always mean what they say.
+        short = languages.letters(text)
+        if re.search(r"\b(forgot\w*|lost|dont remember|cant remember)\b.*\b(it|password)\b", short):
+            note("The patient lost their password.")
+            return [self._t("I can't look up a password. You can try again, go back to make a new ID, or continue as a guest.")]
+        if HELP.search(short) or " " in text and text.endswith("?"):
+            note("A question, not a password, so the chat asked again.")
+            return [self._sign_in_prompt()]
+        if self.stage == "password":
+            if self.memory.password_ok(self.patient, text):
+                self.past, self.signed_in, self.stage = self.memory.last(self.patient), True, "asking"
+                note("Password correct. " + ("Their last check-in was loaded." if self.past else "They have no finished check-in yet."))
+                name = self.memory.name(self.patient)
+                if name is None:  # they left before saying what to call them
+                    return self._go("name", self._t("Welcome back."))
+                self.name = name
+                return [self._t("Welcome back, {name}.", name=name) if name else self._t("Welcome back."), self._next_question()]
+            self.tries += 1
+            note("Wrong password.")
+            if self.tries >= MAX_TRIES:
+                return self._go("identify", self._t("That didn't work, so let's start again."))
+            return [self._t("That password doesn't match {id}. Please try again.", id=self.patient)]
+        if self.stage == "new_password":
+            if len(text) < SHORTEST_PASSWORD:
+                note("Too short.")
+                return [self._t("That is too short. Please use at least {n} characters.", n=SHORTEST_PASSWORD)]
+            self.new_password = text
+            return self._go("repeat_password")
+        if text != self.new_password:
+            note("The two passwords were different.")
+            return self._go("new_password", self._t("Those two didn't match. Let's try again."))
+        self.patient, self.new_password = self.memory.create(text), None
+        self.signed_in = True
+        note(f"A new patient. Gave them the ID {self.patient}.")
+        return [self._t("All set. Your patient ID is {id}. Please write it down with your password, so I can remember you next time.", id=self.patient),
+                *self._go("name")]
+
+    def _name(self, text, short, own, note):
+        """What to call the patient. It is for the greeting and the report, and is never sent to the AI."""
+        if short in PLAIN_NO | {"skip", "no thanks", "no thank you"} or own and short in own["no"] or short == languages.letters(self._t("Skip")):
+            name = ""
+        else:
+            name = NAME_END.sub("", NAME_START.sub("", re.sub(r"['’](?=[a-z] |m |s |appelle)", "", text.strip()))).strip(" \"“”")
+            fits = re.fullmatch(rf"[^\W\d_{languages.LETTERS}]?(?:[^\W\d_]|[{languages.LETTERS} .'’-]){{0,29}}", name) and 0 < len(name.split()) <= 3
+            if not fits or "?" in text or self.memory.password_ok(self.patient, text):
+                note("That didn't look like a name, so the chat asked again.")
+                return [self._t("Please type a short name, with letters only, or press Skip.")]
+            name = clean(name.title() if name.islower() else name)
+        self.name, self.stage = name, "asking"
+        self.memory.set_name(self.patient, name)
+        note("Saved what to call them." if name else "They chose not to give a name.")
+        return [self._t("Nice to meet you, {name}.", name=name) if name else self._t("No problem."), self._next_question()]
+
+    def _same_as_last(self, text, short, own):
+        """Is this a bare yes or no to "is it the same today?"? Anything that says more is read as an answer."""
+        words, last = set(short.split()), self.past[self.current]
+        if re.search(r"\d|\?", text):  # "Yes, 5" is an answer
+            return None
+        if short in NO_CHANGE or own and short in own["same"]:
+            return "yes"
+        if short in PLAIN_NO | NOT_SAME or own and short in own["no"] | own["not_same"]:
+            return "no"
+        if isinstance(last, str):
+            if GONE.search(short) and not self._more_than(text, [last, GONE_WORDS, *SAME_WORDS]):
+                return "no"  # "yes, it's gone now"
+            if words & SAME and not words & {"no", "not", "never"} and not self._more_than(text, [last, *SAME_WORDS]):
+                return "yes"  # "still my knee"
+        elif words & COMPARES and not self._more_than(text, [*COMPARES, *SAME_WORDS, "bit little lot slightly feeling feel"]):
+            return "no"  # "yes but worse" doesn't say how much, so ask
+        return "yes" if words & SAME and words <= SAME_WORDS or own and short in own["yes"] else None
+
+    def _store_last(self, note):
+        key = self.current
+        shown = self._shown(self.by_key[key], self.past[key])
+        self._store(key, self.past[key], f"(said it is the same as last time: {shown})")
+        note(f"{self.by_key[key]['label']}: the patient said it is the same as last time, {shown}.")
+
+    def _keep_last(self, note):
+        key = self.current
+        self._store_last(note)
+        if self.by_key[key]["type"] == "text":  # the old symptom is still there, so ask about new ones
+            self.asked_as = "ask_more"
+            return [self._t("Thank you.") + " " + self._ask()]
+        return [self._thanks(key) + " " + self._next_question()]
 
     def _asking(self, text, seen, note):
         key = self.current
@@ -487,7 +708,8 @@ class CheckIn:
             self.english[field] = "; ".join(kept + [e for e in [english] if e and e not in kept])
         before, heard = self.answers.get(field), self.words.get(field)
         if self.by_key[field]["type"] == "text" and before and adds:
-            if value and value.lower() not in before.lower().split("; "):
+            repeats = self.past.get(field) and not self._more_than(value or "", [before, *SAME_WORDS])  # "still my knee"
+            if value and not repeats and value.lower() not in before.lower().split("; "):
                 value = f"{before}; {value}"
             elif value or self.stage == "asking":
                 value = before
@@ -527,17 +749,33 @@ class CheckIn:
         self.words.pop(key, None)
         self.english.pop(key, None)
         self.typo, self.typos, self.typos_asked = None, [], set()
-        self.stage, self.current, self.asked_again = "asking", key, 0
+        self.stage, self.current, self.asked_again, self.asked_as = "asking", key, 0, "ask"
         return [self._t("Sure, let's fix that.") + " " + self._q(key)["ask"]]
 
     # ---- endings ------------------------------------------------------------
     def _finish(self):
         self.stage, self.confirmed, self.finished = "done", True, self._now()
-        return [self._t(DONE)]
+        self._save()
+        return [self._all_done()]
+
+    def _all_done(self):
+        return self._t("All done, {name}. Thank you for checking in today.", name=self.name) if self.name else self._t(DONE)
+
+    def _save(self):
+        """Keep the check-in in the database, only for a patient who signed in."""
+        if not self.signed_in:
+            return
+        try:
+            self.memory.save(self.report(), clean({k: v for k, v in self.answers.items() if v is not None}), clean(self.words))
+        except sqlite3.Error as e:  # the record file is still saved, so the patient can finish
+            self.log[-1]["steps"].append(f"Database problem: {e}. The next check-in won't remember this one.")
 
     def _halt(self, kind, words, found_by):
+        if self.stage in SECRET:
+            words = "(typed as a password)"
         self.stage, self.current, self.finished = "stopped", None, self._now()
         self.stop = {"kind": kind, "patient_words": words, "found_by": found_by}
+        self._save()
         return [self._t(safety.MESSAGES[kind])]
 
     def record(self):
@@ -567,7 +805,7 @@ class CheckIn:
 
     def report(self):
         """Everything the care team gets: who, when, the record, and the patient's own words."""
-        out = {"patient": self.patient, "language": languages.NAMES[self.lang], "started_at": self.started, "finished_at": self.finished, "stage": self.stage,
+        out = {"patient": self.patient, **({"name": self.name} if self.name else {}), "language": languages.NAMES[self.lang], "started_at": self.started, "finished_at": self.finished, "stage": self.stage,
                "look_first": self.look_first(),
                "record": self.record(), "patient_words": {k: self.words[k] for k in self.record() if k in self.words},
                **self.extras(), "for_care_team": self.for_care_team, "stop": self.stop}
@@ -579,29 +817,34 @@ class CheckIn:
             out["english_by_ai"] = english
         return clean(out)
 
+    def _shown(self, q, v):
+        """An answer in words, such as "Low", "3 out of 10" or "7 hours"."""
+        if v is None:
+            return self._t("Not answered")
+        if q["type"] == "text":
+            return v or self._t("None")
+        return q["words"][str(v)] if q["type"] == "scale" else f"{v} {q.get('unit', '')}".strip()
+
     def summary(self):
         rows = []
         for q in map(self._q, self.by_key):
             v = self.answers.get(q["key"])
             if q.get("extra") and not v:
                 continue
-            if v is None:
-                shown = self._t("Not answered")
-            elif q["type"] == "text":
-                shown = v or self._t("None")
-            elif q["type"] == "scale":
-                shown = q["words"][str(v)]
-            else:
-                shown = f"{v} {q.get('unit', '')}".strip()
-            rows.append({"key": q["key"], "label": q["label"], "shown": shown})
+            rows.append({"key": q["key"], "label": q["label"], "shown": self._shown(q, v)})
         return rows
 
     def state(self):
         keys = [q["key"] for q in self.questions]
+        at = keys.index(self.current) if self.current else 0 if self.stage in SIGN_IN else len(keys)
+        choices = ([self._t("Yes"), self._t(KEEP_WORDS)] if self.typo else [self._t("Continue as guest"), self._t("Go back")] if self.stage in SECRET
+                   else [self._t("Skip")] if self.stage == "name"
+                   else [self._t("Create a patient ID"), self._t("Continue as guest")] if self.stage in SIGN_IN
+                   else [self._t("Yes"), self._t("No")] if self.stage == "asking" and self.asked_as == "follow_up" else None)
         return clean({
             **self.report(), "summary": self.summary(), "extras": [
                 {"key": k, "label": self.by_key[k]["label"], "text": v} for k, v in self.extras().items()],
-            "lang": self.lang, "choices": [self._t("Yes"), self._t(KEEP_WORDS)] if self.typo else None,
+            "lang": self.lang, "choices": choices, "secret": self.stage in SECRET, "signing_in": self.stage in SIGN_IN, "saved": self.signed_in or not self.memory,
             "question": self._q(self.current) if self.current else None, "asked_again": self.asked_again, "log": self.log,
-            "progress": {"at": keys.index(self.current) if self.current else len(keys), "of": len(keys)},
+            "progress": {"at": at, "of": len(keys)},
         })
