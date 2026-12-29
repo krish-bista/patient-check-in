@@ -15,7 +15,6 @@
     <div class="where"><h1 data-t>Daily check-in</h1><div id="step"></div></div>
     <label class="lang" id="langs"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg><span class="long" id="langName"></span><select id="lang" data-ta="Language"></select></label>
     <button type="button" id="easier" aria-haspopup="dialog" data-ta="Easier to see and use"><span class="long" data-t>Easier to see and use</span><span class="short">Aa</span></button>
-    <button type="button" id="how" aria-expanded="false" aria-controls="panel" data-ta="How it works"><span class="how" data-t>How it works</span><span class="q">?</span></button>
   </header>
   <div id="bar" aria-hidden="true"><i></i></div>
   <div id="scroll" class="first" tabindex="0" role="region" data-ta="Your check-in">
@@ -36,15 +35,6 @@
     <div class="notice"><div id="notice">Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.</div><div id="notice2" hidden></div></div>
   </footer>
 </main>
-<aside id="panel" aria-label="How it works" hidden>
-  <div class="top"><h2>How it works</h2><button type="button" id="close">Close</button></div>
-  <label for="patient">Play a made-up test patient, then press a line to use it.</label>
-  <select id="patient"></select>
-  <div id="lines"></div>
-  <h3>How each answer was read</h3>
-  <div id="log"></div>
-  <p><a href="/results">See how well the AI scores</a></p>
-</aside>
 <dialog id="easy" aria-labelledby="easyTitle">
   <h2 id="easyTitle" data-t>Easier to see and use</h2>
   <fieldset>

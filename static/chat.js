@@ -1,5 +1,7 @@
 const $ = id => document.getElementById(id);
-let run = 0, id = null, busy = false, state = null, patients = [], swears = null, langs = {}, lang = 'en';
+let run = 0, id = null, busy = false, state = null, swears = null, langs = {}, lang = 'en';
+// One of the 12 made-up test patients, for judging and testing: http://localhost:8000/?patient=T2
+const patient = new URLSearchParams(location.search).get('patient') || '';
 // Every sentence on the page is fixed text. T() finds its translation, or keeps the English.
 const T = s => (langs[lang] && langs[lang].text[s]) || s;
 // Hide swear words, using the same pattern as the server. The real words still go to the AI.
@@ -244,8 +246,6 @@ function show(s, wait, bubble) {
   if (over) {  // nothing may cover the 911 message, or still be moving when it arrives
     $('scroll').getAnimations({subtree: true}).forEach(a => a.cancel());
     if ($('easy').open) $('easy').close();
-    $('panel').hidden = true;
-    $('how').setAttribute('aria-expanded', false);
   }
   fresh = null;
   s.messages.forEach((m, i) => {
@@ -266,7 +266,6 @@ function show(s, wait, bubble) {
   if (s.stage === 'confirming' && !s.choices) summary();
   if (s.stage === 'done' || over) record(over);
   controls();
-  log();
   toEnd();
   if (written) write(boxes, [$('answers'), $('report'), ...(s.stage === 'confirming' && !s.choices ? [$('chat').lastElementChild] : [])]);
   if (!over && fresh) slide(begun ? fresh : fresh.querySelector('.ask'), was);
@@ -436,22 +435,7 @@ function progress() {
   $('bar').firstElementChild.style.width = (state.signing_in || state.stage === 'stopped' ? 0 : state.stage === 'asking' ? at / of : 1) * 100 + '%';
 }
 
-function log() {
-  $('log').replaceChildren(...[...state.log].reverse().map(step => {
-    const box = el('div', 'read');
-    box.append(el('b', '', `“${step.reply}”`));
-    const list = el('ol');
-    step.steps.forEach(s => list.append(el('li', /failed|problem|Stopped/.test(s) ? 'bad' : '', s)));
-    box.append(list);
-    return box;
-  }));
-  if (!state.log.length) $('log').append(el('p', '', 'Answer a question to see how it was read.'));
-}
 
-function lines() {
-  const p = patients.find(p => p.id === $('patient').value);
-  $('lines').replaceChildren(...Object.values(p ? p.replies : {}).flat().map(t => button(t, () => { type(t); if (innerWidth <= 1000) panel(false); $('text').focus(); })));
-}
 
 // ---- easier to see and use ----
 const TEXT = [20, 24, 28];
@@ -624,7 +608,7 @@ async function start(keep) {  // keep: words typed before the first question was
   toEnd();
   try {
     loadLanguages();  // not waited for: the first question can be shown without it
-    const s = await call('start', {patient: $('patient').value, lang});
+    const s = await call('start', {patient, lang});
     await least;
     if (mine_run !== run) return;
     swears = new RegExp(s.swears, 'gi');
@@ -667,27 +651,11 @@ $('text').onkeydown = e => {
   e.preventDefault();
   $('form').requestSubmit();
 };
-function panel(open) {
-  $('panel').hidden = !open;
-  $('how').setAttribute('aria-expanded', open);
-  if (open) $('close').focus(); else $('how').focus();
-  toEnd();
-}
-$('how').onclick = () => panel($('panel').hidden);
-$('close').onclick = () => panel(false);
 $('talk').hidden = !Speech;
 $('talk').onclick = listen;
 talkLook(false);
 applyPrefs();
 addEventListener('resize', toEnd);
-fetch('/api/patients').then(r => r.json()).then(p => {
-  patients = p;
-  $('patient').append(el('option', '', 'Demo: type your own'));
-  $('patient').firstChild.value = '';
-  $('patient').append(...p.map(x => { const o = el('option', '', `${x.id}: ${x.tests}`); o.value = x.id; return o; }));
-  $('patient').onchange = () => { lines(); start(); };
-  lines();
-});
 $('lang').onchange = () => {
   const code = $('lang').value;
   if (busy) { $('lang').value = lang; return; }

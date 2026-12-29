@@ -26,7 +26,7 @@ Pick a language at the top, or just write in it: the chat changes by itself.
 
 For weak eyesight or shaky hands, press **Easier to see and use** at the top (**Aa** on a phone). It has bigger text, stronger contrast, bigger buttons and questions read aloud in the chosen language, if the device has a voice for it. The choices are remembered on that device. **Go back** undoes the last answer, and a second tap by accident is ignored.
 
-Press **How it works** to see how each reply was read, and to pick a made-up test patient.
+To play one of the 12 made-up test patients, open http://localhost:8000/?patient=T2 (any of T1 to T12) and type the replies from `data/patients.json`. This skips the sign-in. How each reply was read is then in `records/last_chat.json`, and the AI's test scores are at http://localhost:8000/results
 
 ## How it works
 
@@ -76,11 +76,11 @@ Finished check-ins of signed-in and test patients are also saved as files in `re
 - Emergencies said in other words depend on the AI, so some could be missed.
 - Mood words become a number by the AI's judgment, so the patient confirms it.
 - The sign-in is for a demo, not for real health data. Three wrong passwords only send the patient back to the start, so short passwords can be guessed, a lost password can't be reset, and the database itself isn't encrypted.
-- The test patients in "How it works" skip the sign-in, because each does one check-in.
+- The test patients skip the sign-in, because each does one check-in.
 - Talking uses the browser's own speech recognition, which may send the sound to the browser's maker. It can mishear, so the patient sees the words before sending them. For safety, the emergency rule also reads the browser's other guesses.
 - Swear words are hidden with a word list, so unusual spellings can slip through.
 - It speaks English, Spanish, French and Hindi. Claude wrote the translations and no native speaker has checked them. They need that check before anyone relies on them, above all the emergency phrases.
-- Test patients, the "How it works" steps and the record are in English, because they are for the care team and the judges.
+- Test patients, the notes on how each reply was read and the record are in English, because they are for the care team and the judges.
 
 ## Tools used
 

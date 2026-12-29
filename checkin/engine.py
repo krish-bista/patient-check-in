@@ -98,7 +98,7 @@ class CheckIn:
         self.typos_asked = set()  # so the chat never asks about the same word twice
         self.stop = None       # why the chat stopped
         self.for_care_team = []  # the patient's own questions, word for word
-        self.log = []          # how each reply was read, for the "How it works" panel
+        self.log = []          # how each reply was read, kept with the saved check-in
 
     @staticmethod
     def _now():
