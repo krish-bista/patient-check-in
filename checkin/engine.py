@@ -227,12 +227,19 @@ class CheckIn:
             return [f"{fixed} {self.by_key[key]['ask']}"]
         return self._ask_again(text, seen, note)
 
+    def _add_typos(self, seen):
+        """Keep the typos that can be used. "sore" for "sour" must not be turned back into "sour" by the second look."""
+        for t in seen.get("typos") or []:
+            undoes = any(t["meant"].lower() == old["typed"].lower() for old in self.typos)
+            if not undoes and fix_typos(t["typed"], [t]) != t["typed"]:
+                self.typos.append(t)
+
     def _check_typo(self, field, seen, note):
         """Ask "Did you mean ...?" when there is a new typo. The words are already stored, so nothing is lost."""
         before = self.answers.get(field)
         if self.by_key[field]["type"] != "text" or not before:
             return None
-        self.typos += [t for t in seen.get("typos") or [] if fix_typos(t["typed"], [t]) != t["typed"]]
+        self._add_typos(seen)
         after = fix_typos(before, self.typos)
         new = {t["typed"].lower() for t in self.typos} - self.typos_asked
         if after == before or not new:
@@ -245,7 +252,7 @@ class CheckIn:
         if again["emergency"] != "none":
             note("AI: with the typos fixed, this may be an emergency. Stopped.")
             return self._halt(again["emergency"], before, "ai")
-        self.typos += [t for t in again.get("typos") or [] if fix_typos(t["typed"], [t]) != t["typed"]]
+        self._add_typos(again)
         after = fix_typos(before, self.typos)
         self.typos_asked |= new | {t["typed"].lower() for t in self.typos}
         self.typo = {"field": field, "typed": before, "meant": after}
