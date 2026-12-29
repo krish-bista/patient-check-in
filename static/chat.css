@@ -72,6 +72,10 @@ header button{padding:.2rem .8rem}
 .skeleton .pick{margin-top:30px}
 .skeleton .pick i{flex:1 1 220px;height:52px}
 .skeleton i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--sky),transparent);transform:translateX(-100%);animation:sweep var(--sweep) infinite}
+/* Over the numbers or the slider, until they fade in. */
+.ghost{position:absolute;inset:0;padding:0;pointer-events:none;animation:gone var(--fast) var(--ease-out) var(--last-word) forwards}
+.ghost i{position:absolute}
+@keyframes gone{to{opacity:0}}
 @keyframes sweep{to{transform:translateX(100%)}}
 .strong .skeleton i{background:var(--sky);border:2px solid var(--control)}
 .big .skeleton .pick i{height:76px}
@@ -80,7 +84,7 @@ header button{padding:.2rem .8rem}
 @media(min-width:900px){#scroll.first>.wide{margin-block:auto}}
 
 /* ---- answers, right under the question ---- */
-#answers{display:flex;flex-direction:column;gap:.6rem;margin-top:16px}
+#answers{position:relative;display:flex;flex-direction:column;gap:.6rem;margin-top:16px}
 #answers:empty{display:none}
 /* Finished: nothing is left to check, so a fresh start can stay in view under a long record. */
 #answers.pinned{position:sticky;bottom:-1px;margin:12px -16px -12px;padding:12px 16px 13px;border-top:1px solid var(--hairline);background:var(--bg)}

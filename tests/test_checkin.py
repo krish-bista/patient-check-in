@@ -1664,3 +1664,20 @@ def test_no_part_of_a_password_is_written_down(web, tmp_path, late, password):
     assert after.json()["stage"] == gone.json()["stage"] == "stopped"
     kept = after.text + gone.text + "".join(f.read_text(encoding="utf-8") for f in tmp_path.glob("*.json"))
     assert not any(part in kept.lower() for part in ("xk9", "suicide"))
+
+
+def test_numbers_and_slider_wait_until_a_reply_is_not_understood(web):
+    import app
+    chat = list(app.sessions.values())[-1]
+    assert not web("reply", text="Good")["show_picker"]
+    chat.reader = lambda *_: form()  # an AI that finds no answer
+    asked_again = web("reply", text="purple")
+    assert asked_again["question"]["key"] == "pain" and asked_again["show_picker"]
+    after = web("choose", value=3)
+    assert after["question"]["key"] == "sleep_hours" and not after["show_picker"]  # the next question starts simple again
+
+    def no_ai(*_):
+        raise ai.AIError("no connection")
+    chat.reader = no_ai
+    assert web("reply", text="a fair bit")["show_picker"]
+    assert not web("choose", value=8)["show_picker"]

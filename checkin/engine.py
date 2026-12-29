@@ -90,6 +90,7 @@ class CheckIn:
         self.outside = None    # a number the patient gave that isn't on the scale
         self.current = None    # key of the question we are waiting on
         self.asked_again = 0
+        self.unread = None     # key of a question whose reply could not be read, as the AI was down
         self.stage = "asking"  # the SIGN_IN steps, asking, confirming, done, stopped
         self.confirmed = False
         self.typo = None       # a symptom to check with the patient: {"field", "typed", "meant"}
@@ -296,7 +297,7 @@ class CheckIn:
                 if backup:
                     note(f"Backup phrases, which need no AI: found “{backup[1]}”. Stopped.")
                     return self._halt(backup[0], text, "backup")
-                self.typo = waiting
+                self.typo, self.unread = waiting, self.current
                 return [self._t("Sorry, I had trouble reading that. Please send it again in a moment.")]
             # One word, such as "bien", is too little to change the whole chat for, but it can still be read.
             spoken = seen.get("language")
@@ -755,6 +756,7 @@ class CheckIn:
         self.english.pop(key, None)
         self.typo, self.typos, self.typos_asked = None, [], set()
         self.stage, self.current, self.asked_again, self.asked_as = "asking", key, 0, "ask"
+        self.unread = None
         return [self._t("Sure, let's fix that.") + " " + self._q(key)["ask"]]
 
     # ---- endings ------------------------------------------------------------
@@ -871,6 +873,8 @@ class CheckIn:
             **self.report(), "summary": self.summary(), "extras": [
                 {"key": k, "label": self.by_key[k]["label"], "text": v} for k, v in self.extras().items()],
             "lang": self.lang, "choices": choices, "secret": self.stage in SECRET, "signing_in": self.stage in SIGN_IN, "saved": self.signed_in or not self.memory,
-            "question": self._q(self.current) if self.current else None, "asked_again": self.asked_again, "log": self.log,
+            "question": self._q(self.current) if self.current else None, "asked_again": self.asked_again,
+            # The numbers and the slider stay away until a reply was not understood, so the first question is simple.
+            "show_picker": bool(self.current) and (self.asked_again > 0 or self.unread == self.current), "log": self.log,
             "progress": {"at": at, "of": len(keys)},
         })
