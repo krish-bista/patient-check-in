@@ -53,6 +53,7 @@ body.tight #chat{flex:none;overflow:visible}
 body.tight .msg,body.tight .card{scroll-margin-top:calc(var(--notice,3rem) + .5rem)}
 .notice{font-size:min(.72rem,16px)}
 header{flex-wrap:wrap}
+.big header select{min-height:56px}
 header select{font:inherit;color:inherit;min-height:44px;max-width:9rem;padding:0 .4rem;border:1px solid var(--main);border-radius:12px;background:var(--card);color:var(--main);font-weight:600;font-size:min(.8rem,20px)}
 @media(max-width:520px){header h1{flex:1 0 100%}header select{flex:1;max-width:none}#how{flex:1}}
 .notice div+div{margin-top:.2rem;padding-top:.2rem;border-top:1px solid rgba(255,255,255,.3)}
@@ -67,6 +68,28 @@ footer{padding:.5rem 0 1rem}
 #hint{margin:0;font-size:.85rem;color:var(--soft)}
 #hint:not(:empty){padding-bottom:.6rem}
 form{display:flex;gap:.5rem}
+.offer{align-self:stretch;flex:none}
+.strong .bot,.strong .card,.strong .slide{border-width:2px}
+.strong .me{background:#000}
+.strong .slide input::-webkit-slider-runnable-track{background:#555}
+.strong .slide input::-moz-range-track{background:#555}
+.big #choices,.big form{gap:1rem}
+.big #choices{padding-bottom:1rem}
+.big .slide .row{gap:1rem}
+.big .slide .row button{width:84px;height:84px;font-size:2rem}
+.big .slide .ends{padding:0}
+.big .slide input{height:84px}
+.big .slide input::-webkit-slider-thumb{width:56px;height:56px;margin-top:-21px}
+.big .slide input::-moz-range-thumb{width:48px;height:48px}
+.big form input,.big form button{min-height:76px}
+.big header button{min-height:56px}
+.big .sum div{padding:.7rem 0}
+dialog{width:min(560px,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow-y:auto;padding:1rem;border:2px solid var(--ink);border-radius:16px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{font-size:1.15rem}
+dialog button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:1rem;margin-top:.7rem;text-align:left}
+dialog button.main{justify-content:center}
+dialog b{flex:none}
 form input{flex:1;min-width:0;min-height:56px;padding:0 1rem;border:2px solid var(--soft);border-radius:12px;background:var(--card)}
 form button{min-height:56px}
 aside{width:430px;flex:none;overflow-y:auto;padding:.75rem 0 1rem;font-size:.8rem}
@@ -78,20 +101,27 @@ aside select{font:inherit;min-height:40px;width:100%;margin:.35rem 0;padding:0 .
 aside .lines button{display:block;width:100%;text-align:left;min-height:36px;padding:.25rem .6rem;margin-top:.3rem;font-size:.78rem;border-width:1px;font-weight:400}
 @media(max-width:1000px){.layout.how{flex-direction:column;align-items:center;overflow-y:auto}.layout.how .phone{flex:none;height:80dvh}aside{width:100%;max-width:620px;overflow:visible}}
 @media(max-width:520px){header h1{font-size:min(1rem,22px)}.sum div{flex-wrap:wrap;gap:0 .75rem}.sum b{flex:1 0 100%;font-size:.8rem;color:var(--soft)}}
+@media(max-width:520px){
+.big .slide .row{flex-wrap:wrap}
+.big .slide input{flex:1 0 100%;order:-1}
+.big .slide .row button{flex:1;width:auto}
+.big .sum span{flex:1 0 100%}
+.big .sum button{flex:1;margin:.4rem 0}
+}
 </style>
 </head>
 <body>
-<div class="notice"><div id="notice">Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.</div><div id="notice2" hidden></div></div>
+<div class="notice" role="region" aria-label="About this prototype"><div id="notice">Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.</div><div id="notice2" hidden></div></div>
 <div class="layout" id="layout">
   <main class="phone">
     <header>
       <h1 data-t>Daily check-in</h1>
       <select id="lang" aria-label="Language"></select>
-      <button id="bigger" aria-label="Change text size">A+</button>
+      <button id="easier" aria-haspopup="dialog" aria-label="Make this easier to see and use">Aa</button>
       <button id="how" aria-expanded="false" data-t>How it works</button>
     </header>
     <div id="progress" aria-hidden="true"></div>
-    <div id="chat" role="log" aria-live="polite"></div>
+    <div id="chat" tabindex="0" aria-label="Your check-in" role="log" aria-live="polite"></div>
     <footer>
       <div id="slider"></div>
       <div id="choices"></div>
@@ -102,6 +132,15 @@ aside .lines button{display:block;width:100%;text-align:left;min-height:36px;pad
       </form>
     </footer>
   </main>
+  <dialog id="easy" aria-labelledby="easyTitle">
+    <h2 id="easyTitle" data-t>Make this easier to see and use</h2>
+    <button type="button" class="main" id="allOn" data-t>Turn everything on</button>
+    <button type="button" data-pref="text"><span data-t>Text size</span><b></b></button>
+    <button type="button" data-pref="strong"><span data-t>Stronger contrast</span><b></b></button>
+    <button type="button" data-pref="big"><span data-t>Bigger buttons</span><b></b></button>
+    <button type="button" data-pref="aloud"><span data-t>Read questions aloud</span><b></b></button>
+    <button type="button" class="main" id="easyDone" data-t>Done</button>
+  </dialog>
   <aside id="panel" hidden>
     <div class="card"><h2>Test patients</h2>
       Pick a made-up patient to start their check-in. Press a line to put it in the reply box.
@@ -132,7 +171,10 @@ function paint() {  // show the fixed parts of the page in the chosen language
   $('lang').value = lang;
   document.querySelectorAll('[data-t]').forEach(e => { e.dataset.t = e.dataset.t || e.textContent; e.textContent = T(e.dataset.t); });
   $('lang').setAttribute('aria-label', T('Language'));
-  $('bigger').setAttribute('aria-label', T('Change text size'));
+  $('easier').setAttribute('aria-label', T('Make this easier to see and use'));
+  $('chat').setAttribute('aria-label', T('Your check-in'));
+  document.querySelector('.notice').setAttribute('aria-label', T('About this prototype'));
+  applyPrefs();
   $('text').setAttribute('aria-label', T('Your reply'));
   // The English notice always stays, with the patient's language below it.
   $('notice2').hidden = lang === 'en';
@@ -168,6 +210,8 @@ async function act(path, body, mine) {
   busy = true;
   const spoke = !!(body && body.heard && body.heard.length);
   hush();
+  quiet();
+  document.querySelector('.offer')?.remove();
   if ($('text').value === spoken.text) $('text').value = '';  // spoken, then answered another way
   $('send').disabled = true;
   $('choices').replaceChildren();
@@ -224,6 +268,9 @@ function show(s, wait) {
   fit();
   if (alert) alert.scrollIntoView({block: 'start'});
   else toEnd();
+  aloud = (s.stage === 'stopped' ? [alert.querySelector('strong').textContent + '.'] : []).concat(s.messages,
+    s.stage === 'confirming' && !s.choices ? s.summary.map(r => `${r.label}: ${r.shown}.`) : []);
+  say();
 }
 
 function summary() {
@@ -275,7 +322,7 @@ function slider(q) {
     bar.setAttribute('aria-valuetext', words());
     use.disabled = false;
   };
-  const nudge = by => () => { if (!use.disabled) bar.value = Number(bar.value) + by * q.slider.step; moved(); };
+  const nudge = by => () => { if (prefs.big) settle(350); if (!use.disabled) bar.value = Number(bar.value) + by * q.slider.step; moved(); };
   const less = button('−', nudge(-1)), more = button('+', nudge(1));
   less.setAttribute('aria-label', T('Less'));
   more.setAttribute('aria-label', T('More'));
@@ -295,22 +342,25 @@ function controls() {
   if (over) c.append(button(T('Start a new check-in'), () => start(), 'main'));
   else if (state.stage === 'confirming' && state.choices) {
     state.choices.forEach((w, i) => c.append(button(w, () => act(id + '/reply', {text: w}, w), i ? '' : 'main')));
-    c.append(...talkButton());
+    c.append(...talkButton(), ...helpers());
   }
-  else if (state.stage === 'confirming') c.append(button(T("Yes, that's right"), () => act(id + '/reply', {text: T('Yes')}, T('Yes')), 'main'), ...talkButton());
+  else if (state.stage === 'confirming') c.append(button(T("Yes, that's right"), () => act(id + '/reply', {text: T('Yes')}, T('Yes')), 'main'), ...talkButton(), ...helpers());
   else {
     const q = state.question;
     if (state.choices) {
       state.choices.forEach((w, i) => c.append(button(w, () => act(id + '/reply', {text: w}, w), i ? '' : 'main')));
-      c.append(...talkButton());
+      c.append(...talkButton(), ...helpers());
+      settle();
       return progress();
     }
     if (q.slider) $('slider').append(slider(q));
     c.append(...talkButton());
     if (q.none) c.append(button(q.none, () => act(id + '/reply', {text: q.none}, q.none)));
     if (q.words) Object.values(q.words).forEach(w => c.append(button(w, () => act(id + '/reply', {text: w}, w))));
+    c.append(...helpers());
     if (!q.extra) c.append(button(T('Skip this question'), () => act(id + '/skip', {}, T('Skip'))));
   }
+  settle();
   progress();
 }
 
@@ -333,6 +383,86 @@ function log() {
 function lines() {
   const p = patients.find(p => p.id === $('patient').value);
   $('lines').replaceChildren(...Object.values(p ? p.replies : {}).flat().map(t => button(t, () => { $('text').value = t; $('text').focus(); })));
+}
+
+// ---- easier to see and use ----
+const TEXT = [[20, 'Normal'], [24, 'Large'], [28, 'Largest']];
+let prefs = {text: 0, strong: matchMedia('(prefers-contrast: more)').matches, big: false, aloud: false};
+try { prefs = {...prefs, ...JSON.parse(localStorage.getItem('easier') || '{}')}; } catch (e) { /* not saved, so use the usual look */ }
+if (!TEXT[prefs.text]) prefs.text = 0;
+
+function applyPrefs() {
+  document.documentElement.style.setProperty('--size', TEXT[prefs.text][0] + 'px');
+  document.body.classList.toggle('strong', prefs.strong);
+  document.body.classList.toggle('big', prefs.big);
+  document.querySelectorAll('[data-pref]').forEach(b => {
+    const v = prefs[b.dataset.pref], text = b.dataset.pref === 'text';
+    b.lastChild.textContent = text ? T(TEXT[v][1]) : T(v ? 'On' : 'Off');
+    if (!text) b.setAttribute('aria-pressed', v);
+  });
+  try { localStorage.setItem('easier', JSON.stringify(prefs)); } catch (e) { /* works for this visit only */ }
+}
+function changePrefs(change) {
+  const spoke = prefs.aloud;
+  prefs = {...prefs, ...change};
+  applyPrefs();
+  if (!prefs.aloud) quiet();
+  else if (!spoke) say();
+}
+document.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => {
+  const k = b.dataset.pref;
+  changePrefs({[k]: k === 'text' ? (prefs.text + 1) % TEXT.length : !prefs[k]});
+});
+$('allOn').onclick = () => { changePrefs({text: 2, strong: true, big: true, aloud: true}); $('easy').close(); };
+$('easyDone').onclick = () => $('easy').close();
+$('easy').onclose = () => { document.querySelector('.offer')?.remove(); if (state) controls(); fit(); toEnd(); };
+const easier = () => { settle(); $('easy').showModal(); };
+$('easier').onclick = easier;
+
+// Reading aloud uses the browser's own voice.
+let aloud = [];
+function quiet() { if (window.speechSynthesis) speechSynthesis.cancel(); }
+function say() {
+  if (!prefs.aloud || !window.speechSynthesis) return;
+  quiet();
+  let words = aloud, speech = langs[lang] ? langs[lang].speech : 'en-CA';
+  const voices = speechSynthesis.getVoices();  // empty until the browser has loaded them
+  if (voices.length && !voices.some(v => v.lang.slice(0, 2) === speech.slice(0, 2))) {
+    if (state.stage !== 'stopped') {
+      $('hint').textContent = T("This device has no voice for this language, so it can't read the questions aloud.");
+      fit();  // the note takes room
+      toEnd();
+      return;
+    }
+    // An emergency is still read out, in English, so that someone nearby may hear it.
+    words = [state.stop.kind === 'medical' ? 'Call 911 now.' : 'Call or text 988, or call 911 in danger.'];
+    speech = 'en-CA';
+  }
+  // One sentence at a time, because some browsers cut off long speech.
+  words.join(' ').split(/(?<=[.?!।])\s+/).filter(Boolean).forEach(t => {
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = speech;
+    u.rate = 0.95;
+    speechSynthesis.speak(u);
+  });
+}
+
+// A shaky hand often taps twice. When the buttons change, the second tap would land on a new
+// button, so taps are ignored for a moment. Keyboards and screen readers are not held up.
+let steadyAt = 0;
+function settle(ms = 600) { steadyAt = performance.now() + ms; }
+addEventListener('click', e => {
+  if (e.detail && performance.now() < steadyAt && e.target.closest('footer button, .sum button, .offer, dialog button')) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
+function helpers() {
+  const out = [];
+  if (prefs.aloud && window.speechSynthesis) out.push(button(T('Hear it again'), () => { if (!ear) say(); }));
+  if (state.can_go_back) out.push(button(T('Go back'), () => act(id + '/back', {}, T('Go back'))));
+  return out;
 }
 
 // ---- talking ----
@@ -369,6 +499,8 @@ function hush() {  // stop listening and ignore anything still on its way
 function listen() {
   if (busy) return;
   if (ear) { ear.stop(); return; }
+  quiet();  // so it doesn't hear itself
+  settle();
   const e = ear = new Speech();
   let problem = '';
   e.lang = langs[lang] ? langs[lang].speech : 'en-CA';
@@ -403,6 +535,7 @@ function listen() {
 
 async function start() {
   hush();
+  quiet();
   const mine_run = ++run;
   busy = true;
   $('send').disabled = true;
@@ -417,6 +550,10 @@ async function start() {
     if (mine_run !== run) return;
     swears = new RegExp(s.swears, 'gi');
     show(s, wait);
+    if (!prefs.big && !prefs.strong && !prefs.text && !prefs.aloud) {
+      document.querySelector('#chat .bot').after(button(T('Make this easier to see and use'), easier, 'offer'));
+      toEnd();
+    }
     if (!s.ai_ready) add(el('div', 'msg bot', 'Setup needed: no AI key was found, so I can’t read replies yet. See README.md.'));
   } catch (e) { wait.textContent = 'The check-in could not start. Is app.py running?'; }
   if (mine_run !== run) return;
@@ -438,13 +575,7 @@ $('how').onclick = () => {
   $('layout').classList.toggle('how', open);
   $('how').setAttribute('aria-expanded', open);
 };
-const sizes = [20, 24, 28];
-$('bigger').onclick = () => {
-  const now = parseInt(getComputedStyle(document.documentElement).fontSize);
-  document.documentElement.style.setProperty('--size', sizes[(sizes.indexOf(now) + 1) % sizes.length] + 'px');
-  fit();
-  toEnd();
-};
+applyPrefs();
 addEventListener('resize', fit);
 $('lang').onchange = () => {
   const code = $('lang').value;

@@ -741,6 +741,9 @@ def test_every_sentence_is_translated():
     need = {eval(s) for s in re.findall(r"self\._t\((\"(?:[^\"\\\\])*\")", engine)}
     from checkin import engine as e
     need |= {e.HELLO, e.CONTINUE, e.CARE_TEAM, *e.OFF_TOPIC, e.FRUSTRATED, e.SUMMARY, e.DID_YOU_MEAN, e.DONE, e.OFF_SCALE, e.KEEP_WORDS}
+    server = (ROOT / "app.py").read_text(encoding="utf-8")
+    need |= set(re.findall(r'^GO_BACK = "(.+)"$', server, re.M)) | set(re.findall(r'c\._t\("([^"]+)"\)', server))
+    need |= set(re.findall(r"\[\d+, '(\w+)'\]", page))  # the text sizes
     need |= set(safety.MESSAGES.values())
     need |= {a or b for a, b in re.findall(r"""\bT\((?:'([^']+)'|"([^"]+)")\)""", page)}
     need |= set(re.findall(r"data-t>([^<]+)<", page)) | set(re.findall(r"^  '[\w-]+': '(.+)',$", page, re.M))
@@ -918,3 +921,54 @@ def test_the_page_can_load_every_language():
     client = TestClient(app.app)
     got = client.get("/api/languages").json()
     assert set(got) == {"en", *LANGS} and all(got[x]["speech"] for x in got)
+
+
+# ---- the Go back button ----------------------------------------------------
+@pytest.fixture
+def web(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import app
+    monkeypatch.setattr(app, "RECORDS", tmp_path)
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    app.sessions[sid].reader = stand_in
+    return lambda path, **body: client.post(f"/api/{sid}/{path}", json=body).json()
+
+
+def test_go_back_undoes_a_slip(web):
+    assert not web("back")["can_go_back"]
+    web("reply", text="Good")
+    slip = web("choose", value=9)
+    assert slip["record"]["pain"] == 9 and slip["can_go_back"]
+    undone = web("back")
+    assert undone["question"]["key"] == "pain" and undone["record"]["pain"] == "" and undone["record"]["mood"] == 4
+    assert web("choose", value=2)["record"]["pain"] == 2
+    web("skip")
+    assert web("back")["question"]["key"] == "sleep_hours"
+
+
+def test_go_back_from_the_summary_and_from_a_change(web):
+    for _ in range(4):
+        web("skip")
+    assert web("reply", text="No")["stage"] == "confirming"
+    assert web("back")["question"]["key"] == "anything_else"
+    web("reply", text="No")
+    web("change", key="pain")
+    kept = web("back")
+    assert kept["stage"] == "confirming" and "summary right" in kept["messages"][0]
+
+
+def test_go_back_keeps_the_language(web):
+    web("reply", text="Good")
+    web("choose", value=3)
+    web("language", lang="hi")  # picked after the answer that is undone
+    undone = web("back")
+    assert undone["lang"] == "hi" and undone["question"]["key"] == "pain" and "0 से 10" in undone["messages"][0]
+    assert not re.search("[a-z]", undone["messages"][0])
+
+
+def test_an_emergency_stop_cannot_be_undone(web):
+    web("reply", text="Good")
+    assert web("reply", text="I had chest pain")["stage"] == "stopped"
+    after = web("back")
+    assert after["stage"] == "stopped" and not after["can_go_back"]

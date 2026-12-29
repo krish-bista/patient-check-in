@@ -20,7 +20,7 @@ th,td{text-align:left;padding:.45rem .6rem .45rem 0;border-bottom:1px solid var(
 </style>
 </head>
 <body>
-<div class="notice">Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.</div>
+<div class="notice" role="region" aria-label="About this prototype">Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.</div>
 <main>
   <h1>How well the AI scores</h1>
   <p id="intro">Loading…</p>
@@ -34,6 +34,7 @@ const show = v => v === '' || v === undefined || v === null ? '(empty)' : String
 const mark = ok => ok ? 'Right' : 'Wrong';
 function table(title, note, heads, rows) {
   const s = el('section', undefined, 'card'), w = el('div', undefined, 'scroll'), t = el('table'), h = el('tr');
+  w.tabIndex = 0;  // so a keyboard can scroll a wide table
   heads.forEach(x => h.append(el('th', x)));
   t.append(h);
   rows.forEach(r => { const tr = el('tr'); r.cells.forEach(c => tr.append(el('td', c))); tr.append(el('td', r.ok ? r.yes : r.no, r.ok ? 'ok' : 'no')); t.append(tr); });
@@ -70,7 +71,7 @@ fetch('/api/results').then(r => r.json()).then(d => {
   if (spoken.length) table('Other languages', 'Hindi, Spanish and French, written by us. The answer stays in the patient’s words, with the AI’s English for the care team.',
     ['What it tests', 'Reply', 'Got', 'English by AI', 'With AI'],
     spoken.map(r => ({cells: [r.tests, r.reply, show(r.got), r.english_by_ai || ''], ok: r.ok, yes: 'Right', no: 'Wrong'})));
-  table('Planted mistakes', 'Wrong readings we wrote by hand, to prove the checks work. No AI is used in this part.', ['Mistake', 'What the check said', ''],
+  table('Planted mistakes', 'Wrong readings we wrote by hand, to prove the checks work. No AI is used in this part.', ['Mistake', 'What the check said', 'Caught?'],
     d.planted.map(r => ({cells: [r.mistake, r.why], ok: r.caught, yes: 'Caught', no: 'Missed'})));
 });
 </script>

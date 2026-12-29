@@ -22,6 +22,8 @@ To answer by voice, press **Talk** and allow the microphone. This works in Chrom
 
 Pick a language at the top, or just write in it: the chat changes by itself.
 
+For weak eyesight or shaky hands, press **Make this easier to see and use**, or **Aa** at the top. It has bigger text, stronger contrast, bigger buttons and questions read aloud in the chosen language, if the device has a voice for it. The choices are remembered on that device. **Go back** undoes the last answer, and a second tap by accident is ignored.
+
 Press **How it works** to see how each reply was read, and to pick a made-up test patient.
 
 ## How it works
