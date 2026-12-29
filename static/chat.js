@@ -66,13 +66,30 @@ function write(boxes, after) {  // after: what fades in with the last word
   $('scroll').style.setProperty('--last-word', last + 'ms');
   boxes.forEach(b => b.classList.add('writing'));
   after.forEach(b => b.classList.add('late'));
+  shapes();
   writing = {answersAt: performance.now() + last, timer: setTimeout(finish, last + Math.max(fade, pace('--fast')))};
+}
+// The numbers or the slider have a skeleton in their place until the question above them is written.
+function shapes() {
+  const box = $('answers'), picker = box.querySelector('.ruler,.hours');
+  if (!picker) return;
+  box.classList.remove('late');
+  [...box.children].forEach(b => b.classList.add('late'));
+  const ghost = el('div', 'skeleton ghost'), from = box.getBoundingClientRect();
+  ghost.setAttribute('aria-hidden', true);
+  picker.querySelectorAll('button,output,input').forEach(b => {
+    const r = b.getBoundingClientRect(), i = el('i');
+    Object.assign(i.style, {left: r.left - from.left + 'px', top: r.top - from.top + 'px', width: r.width + 'px', height: r.height + 'px'});
+    ghost.append(i);
+  });
+  box.append(ghost);
 }
 function finish() {  // show everything now
   if (!writing) return;
   clearTimeout(writing.timer);
   writing = null;
   document.querySelectorAll('.writing,.late').forEach(b => b.classList.remove('writing', 'late'));
+  document.querySelector('.ghost')?.remove();
 }
 // A press that begins before the answers can be seen only finishes the text, however long it is held. It must not pick one.
 let early = false;
@@ -389,7 +406,7 @@ function controls() {
   else if (state.stage === 'confirming') pick.append(button(T("Yes, that's right"), () => act(id + '/reply', {text: T('Yes')}, T('Yes')), 'main'));
   else {
     if (q.words) box.append(faces(q));
-    else if (q.slider) box.append(q.whole && q.max - q.min <= 10 ? ruler(q) : hours(q));
+    else if (q.slider && state.show_picker) box.append(q.whole && q.max - q.min <= 10 ? ruler(q) : hours(q));
     if (q.none) pick.append(reply(q.none));
   }
   if (state.stage === 'asking' && !q.extra) {
