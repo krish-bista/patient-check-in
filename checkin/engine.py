@@ -157,11 +157,15 @@ class CheckIn:
             if q["key"] not in self.answers or (q["type"] == "text" and not self._asked(q["key"])):
                 self.current = q["key"]
                 self._mark(q["key"])
-                # Nothing to follow up on if it was skipped last time, or there were no symptoms.
-                self.asked_as = "follow_up" if q.get("follow_up") and self.past.get(q["key"]) not in (None, "") else "ask"
+                self.ask_afresh()
                 return self._ask()
         self.current, self.stage = None, "confirming"
         return self._t(SUMMARY)
+
+    def ask_afresh(self):
+        """Start from last time's answer, unless it was skipped then or there were no symptoms."""
+        last = self.past.get(self.current)
+        self.asked_as = "follow_up" if self.by_key[self.current].get("follow_up") and last not in (None, "") else "ask"
 
     def _asked(self, key):
         return key in getattr(self, "_seen", set())
@@ -738,8 +742,8 @@ class CheckIn:
         value = int(value) if value == int(value) else value
         shown = f"{value} {q.get('unit', '')}".strip()
         self.log.append({"reply": shown, "question": self.current,
-                         "steps": [f"{q['label']}: {value}, chosen on the slider, so no AI was needed."]})
-        self._store(self.current, value, f"(chose {shown} on the slider)")
+                         "steps": [f"{q['label']}: {value}, picked by tapping, so no AI was needed."]})
+        self._store(self.current, value, f"(picked {shown})")
         return [self._thanks(self.current) + " " + self._next_question()]
 
     def change(self, key):

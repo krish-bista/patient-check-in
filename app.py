@@ -1,4 +1,5 @@
 """Starts the check-in at http://localhost:8000"""
+import copy
 import json
 import secrets
 from pathlib import Path
@@ -10,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from checkin import ai, languages
-from checkin.engine import CheckIn
+from checkin.engine import SIGN_IN, CheckIn
 from checkin.memory import Memory
 from checkin.wording import SWEARS
 
@@ -20,6 +21,8 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 sessions = {}
 memory = Memory(RECORDS / "patients.db")
+past = {}  # each chat as it was before every question, for the Go back button
+GO_BACK = "Okay, let's go back."
 
 
 class Said(BaseModel):
@@ -33,14 +36,27 @@ class Said(BaseModel):
 
 def answer(sid, messages):
     c = sessions[sid]
-    if c.memory and not c.signed_in:  # a guest, or not signed in yet: nothing is saved
-        return {"id": sid, "messages": messages, **c.state()}
-    RECORDS.mkdir(exist_ok=True)
-    # The latest chat, with how each reply was read, for working out what went wrong.
-    (RECORDS / "last_chat.json").write_text(json.dumps(c.state(), indent=2, ensure_ascii=False), encoding="utf-8")
-    if c.stage in ("done", "stopped"):
-        (RECORDS / f"{sid}.json").write_text(json.dumps(c.report(), indent=2, ensure_ascii=False), encoding="utf-8")
-    return {"id": sid, "messages": messages, **c.state()}
+    over = c.stage in ("done", "stopped")
+    if over:
+        past.pop(sid, None)
+    if c.signed_in or not c.memory:  # for a guest, or before signing in, nothing is saved
+        RECORDS.mkdir(exist_ok=True)
+        # The latest chat, with how each reply was read, for working out what went wrong.
+        (RECORDS / "last_chat.json").write_text(json.dumps(c.state(), indent=2, ensure_ascii=False), encoding="utf-8")
+        if over:
+            (RECORDS / f"{sid}.json").write_text(json.dumps(c.report(), indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"id": sid, "messages": messages, **c.state(), "can_go_back": bool(past.get(sid))}
+
+
+def step(sid, action):
+    """Do one thing in a chat, and remember how it was before if that moved the chat on."""
+    c = find(sid)
+    before = copy.deepcopy(c)
+    messages = action(c)
+    moved = (c.stage, c.current, c.asked_as) != (before.stage, before.current, before.asked_as)
+    if moved and before.stage not in SIGN_IN:  # signing in has its own way back
+        past.setdefault(sid, []).append(before)
+    return answer(sid, messages)
 
 
 def find(sid):
@@ -61,7 +77,7 @@ def start(said: Said):
 
 @app.post("/api/{sid}/reply")
 def reply(sid: str, said: Said):
-    return answer(sid, find(sid).reply(said.text, said.heard[:20]))
+    return step(sid, lambda c: c.reply(said.text, said.heard[:20]))
 
 
 @app.post("/api/{sid}/language")
@@ -71,17 +87,37 @@ def language(sid: str, said: Said):
 
 @app.post("/api/{sid}/skip")
 def skip(sid: str):
-    return answer(sid, find(sid).skip())
+    return step(sid, lambda c: c.skip())
 
 
 @app.post("/api/{sid}/choose")
 def choose(sid: str, said: Said):
-    return answer(sid, find(sid).choose(said.value))
+    return step(sid, lambda c: c.choose(said.value))
 
 
 @app.post("/api/{sid}/change")
 def change(sid: str, said: Said):
-    return answer(sid, find(sid).change(said.key))
+    return step(sid, lambda c: c.change(said.key))
+
+
+@app.post("/api/{sid}/back")
+def back(sid: str):
+    """Undo the last answer, for a slip of the hand. An emergency stop can't be undone."""
+    c = find(sid)
+    if c.stage in ("done", "stopped") or not past.get(sid):
+        return answer(sid, [])
+    c = past[sid].pop()
+    c.lang, c.picked = sessions[sid].lang, sessions[sid].picked  # going back never changes the language
+    c.log = sessions[sid].log + [{"reply": "(pressed Go back)", "question": sessions[sid].current or "summary",
+                                  "steps": ["The last answer was undone."]}]
+    if c.typo and c.stage == "asking" and c.typo["field"] == c.current:  # the question is asked afresh
+        c.answers.pop(c.current, None)
+        c.words.pop(c.current, None)
+        c.english.pop(c.current, None)
+        c.ask_afresh()
+    c.typo, c.typos, c.typos_asked, c.asked_again = None, [], set(), 0
+    sessions[sid] = c
+    return answer(sid, [c._t(GO_BACK) + " " + (c._ask() if c.current else c._t("Is this summary right?"))])
 
 
 @app.get("/api/languages")

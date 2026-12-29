@@ -323,7 +323,7 @@ def test_slider():
     chat = at("pain")
     chat.choose(0)
     assert chat.record()["pain"] == 0 and chat.current == "sleep_hours"
-    assert "slider" in chat.report()["patient_words"]["pain"]
+    assert "picked" in chat.report()["patient_words"]["pain"]
     for wrong in (25, -1, 7.3, float("nan"), float("inf")):
         chat.choose(wrong)
         assert chat.current == "sleep_hours"
@@ -739,14 +739,21 @@ LANGS = sorted(languages.PACKS)
 
 def test_every_sentence_is_translated():
     engine = (ROOT / "checkin" / "engine.py").read_text(encoding="utf-8")
-    page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    page = "".join((ROOT / "static" / f).read_text(encoding="utf-8") for f in ("index.html", "chat.js"))
     need = {eval(s) for s in re.findall(r"self\._t\((\"(?:[^\"\\\\])*\")", engine)}
     from checkin import engine as e
     need |= {e.HELLO, e.CONTINUE, e.CARE_TEAM, *e.OFF_TOPIC, e.FRUSTRATED, e.SUMMARY, e.DID_YOU_MEAN, e.DONE, e.OFF_SCALE, e.KEEP_WORDS}
+    server = (ROOT / "app.py").read_text(encoding="utf-8")
+    need |= set(re.findall(r'^GO_BACK = "(.+)"$', server, re.M)) | set(re.findall(r'c\._t\("([^"]+)"\)', server))
+    need |= set(re.findall(r"\[\d+, '(\w+)'\]", page))  # the text sizes
     need |= set(safety.MESSAGES.values())
-    need |= {a or b for a, b in re.findall(r"""\bT\((?:'([^']+)'|"([^"]+)")\)""", page)}
-    need |= set(re.findall(r"data-t>([^<]+)<", page)) | set(re.findall(r"^  '[\w-]+': '(.+)',$", page, re.M))
-    need |= {m for pair in re.findall(r"\bT\([^()]+ \? '([^']+)' : '([^']+)'\)", page) for m in pair}
+    for start in re.finditer(r"\bT\(", page):  # every sentence inside T(...), whichever one gets picked
+        depth, end = 1, start.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(page[end], 0)
+            end += 1
+        need |= {a or b for a, b in re.findall(r"""'([A-Z−][^']*)'|"([A-Z−][^"]*)\"""", page[start.end():end])}
+    need |= set(re.findall(r"data-t>([^<]+)<", page)) | set(re.findall(r'data-ta="([^"]+)"', page)) | set(re.findall(r"^  '[\w-]+': '(.+)',$", page, re.M))
     for q in load_questions():
         need |= {q[k] for k in ("label", "ask", "ask_again", "ask_more", "follow_up", "help", "none", "unit") if q.get(k)}
         need |= set(q.get("words", {}).values()) | {v for v in q.get("slider", {}).values() if isinstance(v, str)}
@@ -1336,3 +1343,94 @@ def test_the_name_shows_only_after_the_right_password(memory):
     assert "Rosa" not in json.dumps([said, other.state()])
     other.reply("Continue as guest")
     assert "Rosa" not in json.dumps(other.state())
+
+
+# ---- the Go back button ----------------------------------------------------
+@pytest.fixture
+def web(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import app
+    monkeypatch.setattr(app, "RECORDS", tmp_path)
+    monkeypatch.setattr(app, "memory", Memory(tmp_path / "patients.db"))
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    client.post(f"/api/{sid}/reply", json={"text": "Continue as guest"})
+    app.sessions[sid].reader = stand_in
+    return lambda path, **body: client.post(f"/api/{sid}/{path}", json=body).json()
+
+
+def test_go_back_undoes_a_slip(web):
+    assert not web("back")["can_go_back"]
+    web("reply", text="Good")
+    slip = web("choose", value=9)
+    assert slip["record"]["pain"] == 9 and slip["can_go_back"]
+    undone = web("back")
+    assert undone["question"]["key"] == "pain" and undone["record"]["pain"] == "" and undone["record"]["mood"] == 4
+    assert web("choose", value=2)["record"]["pain"] == 2
+    web("skip")
+    assert web("back")["question"]["key"] == "sleep_hours"
+
+
+def test_go_back_from_the_summary_and_from_a_change(web):
+    for _ in range(4):
+        web("skip")
+    assert web("reply", text="No")["stage"] == "confirming"
+    assert web("back")["question"]["key"] == "anything_else"
+    web("reply", text="No")
+    web("change", key="pain")
+    kept = web("back")
+    assert kept["stage"] == "confirming" and "summary right" in kept["messages"][0]
+
+
+def test_go_back_keeps_the_language(web):
+    web("reply", text="Good")
+    web("choose", value=3)
+    web("language", lang="hi")  # picked after the answer that is undone
+    undone = web("back")
+    assert undone["lang"] == "hi" and undone["question"]["key"] == "pain" and "0 से 10" in undone["messages"][0]
+    assert not re.search("[a-z]", undone["messages"][0])
+
+
+def test_an_emergency_stop_cannot_be_undone(web):
+    web("reply", text="Good")
+    assert web("reply", text="I had chest pain")["stage"] == "stopped"
+    after = web("back")
+    assert after["stage"] == "stopped" and not after["can_go_back"]
+
+
+@pytest.fixture
+def signed_in(monkeypatch, tmp_path):
+    """The web server, with a patient who has checked in before."""
+    from fastapi.testclient import TestClient
+    import app
+    monkeypatch.setattr(app, "RECORDS", tmp_path)
+    monkeypatch.setattr(app, "memory", Memory(tmp_path / "patients.db"))
+    pid = app.memory.create(PASSWORD)
+    app.memory.set_name(pid, "Rosa")
+    keep(app.memory, pid, KNEE)
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    say = lambda path, **body: client.post(f"/api/{sid}/{path}", json=body).json()
+    say("reply", text=pid)
+    say("reply", text=PASSWORD)
+    return say
+
+
+def test_go_back_never_undoes_signing_in(web, signed_in):
+    for say in (web, signed_in):
+        before = say("back")
+        assert not before["can_go_back"] and before["stage"] == "asking" and before["question"]["key"] == "mood"
+
+
+def test_go_back_returns_to_the_follow_up(signed_in):
+    signed_in("reply", text="yes")
+    back_to = signed_in("back")
+    assert "Last time your mood was low" in back_to["messages"][0] and back_to["choices"] == ["Yes", "No"]
+    assert back_to["record"]["mood"] == ""
+    signed_in("reply", text="no")  # a slip that only changes the wording of the question
+    assert "Last time your mood was low" in signed_in("back")["messages"][0]
+    for _ in range(3):
+        signed_in("reply", text="yes")
+    signed_in("reply", text="yes")  # the knee still hurts, so it asks about new symptoms
+    back_to = signed_in("back")
+    assert "knee" in back_to["messages"][0] and back_to["record"]["symptoms"] == ""
