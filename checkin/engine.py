@@ -66,7 +66,8 @@ class CheckIn:
         return "Thank you."
 
     # ---- one reply ----------------------------------------------------------
-    def reply(self, text):
+    def reply(self, text, heard=()):
+        """heard: for a spoken reply, everything the browser thinks was said, best guess first."""
         text = text.strip()[:600]
         if self.stage in ("done", "stopped") or not text:
             return []
@@ -75,6 +76,10 @@ class CheckIn:
         note = step["steps"].append
 
         hit = safety.find_phrase(text)
+        if heard:
+            note("Spoken reply. The browser turned it into text.")
+            # "Fainted" can be misheard as "painted", so the safety rule reads the other guesses too.
+            hit = hit or next(filter(None, map(safety.find_phrase, heard)), None)
         if hit:
             note(f"Safety rule: found “{hit[1]}”. Stopped before any AI was used.")
             return self._halt(hit[0], text, "phrase")

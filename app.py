@@ -22,6 +22,7 @@ sessions = {}
 class Said(BaseModel):
     text: str = ""
     key: str = ""
+    heard: list[str] = []
 
 
 def answer(sid, messages):
@@ -51,7 +52,7 @@ def start():
 
 @app.post("/api/{sid}/reply")
 def reply(sid: str, said: Said):
-    return answer(sid, find(sid).reply(said.text))
+    return answer(sid, find(sid).reply(said.text, said.heard[:20]))
 
 
 @app.post("/api/{sid}/skip")

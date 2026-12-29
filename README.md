@@ -18,6 +18,8 @@ You need Python 3.10 or newer and a free AI key.
 3. Copy `.env.example` to a new file named `.env`, and paste the key after `AI_API_KEY=`.
 4. Run `python app.py` and open http://localhost:8000
 
+To answer by voice, press **Talk** and allow the microphone. This works in Chrome, Edge and Safari.
+
 Press **How it works** to see how each reply was read, and to pick a made-up test patient.
 
 ## How it works
@@ -58,6 +60,7 @@ Finished check-ins are saved in `records/` on your own computer.
 - The phrase rule can't tell "no chest pain" from "chest pain", so it stops for both, on purpose.
 - Emergencies said in other words depend on the AI, so some could be missed.
 - Mood words become a number by the AI's judgment, so the patient confirms it.
+- Talking uses the browser's own speech recognition, which may send the sound to the browser's maker. It can mishear, so the patient sees the words before sending them. For safety, the emergency rule also reads the browser's other guesses.
 - English only.
 
 ## Tools used

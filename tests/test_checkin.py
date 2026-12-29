@@ -262,3 +262,16 @@ def test_scoring_run_carries_on_after_an_outage(monkeypatch, tmp_path):
     assert asked.count("Pretty good today.") == first
     assert [x["ok"] for x in out["patients"]] == [False] + [True] * 11
     assert "log" not in out["patients"][0]
+
+
+def test_a_misheard_emergency_still_stops():
+    chat = CheckIn(reader=lambda *a: pytest.fail("the AI was called"))
+    chat.start()
+    assert chat.reply("I painted this morning", ["I painted this morning", "I fainted this morning"]) == [safety.EMERGENCY_MESSAGE]
+
+
+def test_a_spoken_reply_is_read_like_a_typed_one():
+    chat = CheckIn(reader=stand_in)
+    chat.start()
+    chat.reply("Good.", ["Good.", "Could."])
+    assert chat.answers["mood"] == 4
