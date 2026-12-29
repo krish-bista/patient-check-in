@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import evaluate  # noqa: E402
-from checkin import ai, checks, safety  # noqa: E402
+from checkin import ai, checks, safety, wording  # noqa: E402
 from checkin.engine import CheckIn, load_questions  # noqa: E402
 
 Q = {q["key"]: q for q in load_questions()}
@@ -82,6 +82,20 @@ STAND_IN = {
 }
 
 
+def to_summary(chat):
+    while chat.stage == "asking":
+        chat.skip()
+
+
+def at(key, reader=None):
+    """A chat waiting on one question. With no reader, using the AI fails the test."""
+    chat = CheckIn(reader=reader or (lambda *a: pytest.fail("the AI was called")))
+    chat.start()
+    while chat.current != key:
+        chat.skip()
+    return chat
+
+
 def stand_in(questions, reply, stage, asked, answers):
     return STAND_IN[reply]  # a KeyError here means the AI was called when it shouldn't be
 
@@ -148,8 +162,7 @@ def test_gives_up_politely_and_leaves_it_empty():
 def test_skip_and_change_buttons():
     chat = CheckIn(reader=stand_in)
     chat.start()
-    for _ in range(4):
-        chat.skip()
+    to_summary(chat)
     assert chat.stage == "confirming"
     chat.change("pain")
     chat.reply("4.")
@@ -161,8 +174,7 @@ def test_skip_and_change_buttons():
 def test_no_without_details_asks_what_to_change():
     chat = CheckIn(reader=lambda *a: form(agrees="no"))
     chat.start()
-    for _ in range(4):
-        chat.skip()
+    to_summary(chat)
     assert "What should I change" in chat.reply("No.")[0] and chat.stage == "confirming"
 
 
@@ -171,7 +183,7 @@ def test_ai_outage_saves_nothing():
         raise ai.AIError("down")
     chat = CheckIn(reader=down)
     chat.start()
-    assert "trouble" in chat.reply("Good.")[0]
+    assert "trouble" in chat.reply("Pretty good today.")[0]
     assert chat.current == "mood" and chat.answers == {}
 
 
@@ -262,3 +274,436 @@ def test_scoring_run_carries_on_after_an_outage(monkeypatch, tmp_path):
     assert asked.count("Pretty good today.") == first
     assert [x["ok"] for x in out["patients"]] == [False] + [True] * 11
     assert "log" not in out["patients"][0]
+
+
+# ---- plain answers, sliders and zero ---------------------------------------
+@pytest.mark.parametrize("key,text,want", [
+    ("pain", "0", 0), ("pain", "zero", 0), ("pain", "Zero.", 0), ("pain", "O", 0), ("pain", "nil", 0), ("pain", "0/10", 0),
+    ("pain", "7 out of 10", 7), ("pain", "ten", 10), ("sleep_hours", "0", 0), ("sleep_hours", "zero hours", 0),
+    ("sleep_hours", "7.5", 7.5), ("sleep_hours", "8 hrs", 8), ("mood", "Very low", 1), ("mood", "good", 4)])
+def test_plain_answers_need_no_ai(key, text, want):
+    chat = at(key)
+    chat.reply(text)
+    assert chat.record()[key] == want and chat.current != key
+
+
+@pytest.mark.parametrize("text", ["-3", "7-8", "3 or 4", "eighth", "2 Tylenol"])
+def test_anything_less_plain_goes_to_the_ai(text):
+    assert checks.plain_answer(Q["pain"], text) is None
+
+
+@pytest.mark.parametrize("text", ["12", "3.5"])
+def test_plain_numbers_are_still_checked(text):
+    chat = at("pain")
+    said = chat.reply(text)[0]
+    assert chat.current == "pain" and "pain" not in chat.answers and "from 0" in said
+
+
+def test_off_scale_number_is_explained():
+    assert at("pain").reply("12.")[0].startswith("12 isn't on the scale, which goes from 0 to 10.")
+
+
+def test_slider():
+    chat = at("pain")
+    chat.choose(0)
+    assert chat.record()["pain"] == 0 and chat.current == "sleep_hours"
+    assert "slider" in chat.report()["patient_words"]["pain"]
+    for wrong in (25, -1, 7.3, float("nan"), float("inf")):
+        chat.choose(wrong)
+        assert chat.current == "sleep_hours"
+    chat.choose(7.5)
+    assert chat.record()["sleep_hours"] == 7.5
+    assert chat.choose(3) == []  # symptoms has no slider
+
+
+# ---- guiding the patient back ----------------------------------------------
+def test_off_topic_replies_are_guided_back_and_not_saved():
+    chat = at("mood", lambda *a: {**form(r("mood", status="unclear")), "intent": "off_topic"})
+    first, second = chat.reply("Who won the game?")[0], chat.reply("Tell me a joke")[0]
+    assert "only help with your daily check-in" in first and "mood" in first and first != second
+    assert "leave that one empty" in chat.reply("What about the news?")[0] and chat.record()["mood"] == ""
+
+
+def test_confused_and_frustrated_patients_get_help():
+    chat = at("pain", lambda *a: {**form(), "intent": "needs_help"})
+    assert chat.reply("What do you mean?")[0] == Q["pain"]["help"]
+    chat = at("pain", lambda *a: {**form(), "intent": "frustrated"})
+    assert "sorry this is frustrating" in chat.reply("This is stupid")[0]
+
+
+def test_an_answer_wins_over_off_topic():
+    chat = at("pain", lambda *a: {**form(r("pain", 4, "a 4")), "intent": "off_topic"})
+    chat.reply("a 4, did you see the game")
+    assert chat.record()["pain"] == 4
+
+
+# ---- swear words -----------------------------------------------------------
+def test_swear_words_are_hidden_everywhere_but_the_answer_counts():
+    heard = []
+
+    def reader(questions, reply, *rest):
+        heard.append(reply)
+        return form(r("symptoms", quote="my back fucking hurts"))
+    chat = at("symptoms", reader)
+    assert chat.reply("my back fucking hurts")[0].startswith("I hear you.")
+    assert heard == ["my back fucking hurts"]  # the AI reads the real words
+    assert chat.record()["symptoms"] == "my back f****** hurts"
+    assert "fuck" not in json.dumps([chat.state(), chat.report()]).lower()
+
+
+def test_ordinary_words_are_not_hidden():
+    text = "I assessed the class, passed the grass, a shiitake cocktail, Dickens and a scrap of Scunthorpe assistance"
+    assert wording.clean(text) == text
+
+
+# ---- anything else ---------------------------------------------------------
+def test_anything_else_goes_in_the_report_only_when_given():
+    chat = at("anything_else", lambda *a: form(r("anything_else", quote="moving house")))
+    chat.reply("I'm moving house on Friday")
+    assert chat.stage == "confirming"
+    chat.reply("Yes")
+    assert chat.report()["anything_else"] == "I'm moving house on Friday"
+    assert "anything_else" not in chat.record()  # the record keeps the fields from the Record tab
+    chat = at("anything_else")
+    chat.reply("No, nothing else")
+    assert chat.stage == "confirming" and "anything_else" not in chat.report()
+    assert "Anything else" not in [row["label"] for row in chat.summary()]
+
+
+def test_a_question_at_the_end_goes_to_the_care_team():
+    ask = "Can I get a new cream?"
+    chat = at("anything_else", lambda *a: form(r("anything_else", quote=ask), question=ask))
+    said = chat.reply(ask)
+    assert "medical advice" in said[0] and chat.report()["for_care_team"] == [ask]
+    assert "anything_else" not in chat.report()
+
+
+# ---- the record ------------------------------------------------------------
+def test_report_says_who_when_and_in_what_words():
+    chat = CheckIn(reader=stand_in, patient="T7")
+    chat.start()
+    for text in ("Good, thanks.", "It’s a 4. No wait, more like a 6."):
+        chat.reply(text)
+    to_summary(chat)
+    chat.reply("Yes")
+    report = chat.report()
+    assert report["patient"] == "T7" and report["finished_at"] >= report["started_at"]
+    assert report["patient_words"]["pain"] == "It’s a 4. No wait, more like a 6."
+    assert report["patient_words"]["sleep_hours"] == "(pressed Skip)"
+
+
+def test_a_corrected_symptom_replaces_the_old_one_and_an_added_one_joins_it():
+    for adds, want in ((False, "left knee"), (True, "Sore shoulder; left knee")):
+        chat = at("symptoms", lambda *a: form(r("symptoms", quote="Sore shoulder")))
+        chat.reply("Sore shoulder.")
+        to_summary(chat)
+        chat.reader = lambda *a: form(r("symptoms", quote="left knee", adds=adds), agrees="no")
+        chat.reply("It's my left knee")
+        assert chat.record()["symptoms"] == want
+
+
+def test_two_symptoms_in_one_reply_are_both_kept():
+    chat = at("symptoms", lambda *a: form(r("symptoms", quote="My knee hurts"), r("symptoms", quote="Also a cough")))
+    chat.reply("My knee hurts. Also a cough.")
+    assert chat.record()["symptoms"] == "My knee hurts; Also a cough"
+
+
+def test_impossible_sleep_is_asked_again():
+    with pytest.raises(checks.Rejected):
+        checks.check(Q["sleep_hours"], r("sleep_hours", quote="From 11 to 6:30", start="11:00", end="06:30"), "From 11 to 6:30.")
+    with pytest.raises(checks.Rejected):
+        checks.check(Q["sleep_hours"], r("sleep_hours", quote="In bed at 10, up at 6", start="22:00", end="06:00"),
+                     "In bed at 10, up at 6, but awake for an hour in the middle.")
+
+
+# ---- emergencies in other words --------------------------------------------
+@pytest.mark.parametrize("text", [
+    "my chest feels tight", "pain in my chest", "I can't catch my breath", "i cant breath", "short of breath",
+    "I passed out earlier", "I'm fainting"])
+def test_backup_phrases_work_when_the_ai_is_down_or_misses_it(text):
+    def down(*a):
+        raise ai.AIError("down")
+    for reader in (down, lambda *a: form()):
+        chat = at("mood", reader)
+        assert chat.reply(text) == [safety.EMERGENCY_MESSAGE] and chat.stage == "stopped"
+
+
+def test_backup_phrases_leave_ordinary_replies_alone():
+    for text in ("really tight shoulders after gardening", "I have a chest cold", "sore knee", "the air is dry",
+                 "I collapse the chairs", "I collapsed into bed at 10", "can't stand this hot air", "trouble sleeping, dry air", "my chest cold makes my head hurt",
+                 "I hurt myself gardening", "heavy legs", "I went out for fresh air"):
+        assert safety.find_backup(text) is None, text
+
+
+def test_an_emergency_phrase_after_the_cut_off_still_stops():
+    assert at("symptoms").reply("so " * 300 + "and chest pain") == [safety.EMERGENCY_MESSAGE]
+
+
+def test_a_new_question_still_comes_before_anything_else():
+    chat = CheckIn(questions=load_questions() + [{**Q["mood"], "key": "energy"}])
+    assert [q["key"] for q in chat.questions][-2:] == ["energy", "anything_else"]
+
+
+# ---- "Did you mean ...?" ---------------------------------------------------
+def typo_chat(reply="sour throat", typed="sour", meant="sore"):
+    chat = at("symptoms", lambda *a: {**form(r("symptoms", quote=reply)), "typos": [{"typed": typed, "meant": meant}]})
+    return chat, chat.reply(reply)
+
+
+@pytest.mark.parametrize("answer,want", [
+    ("Yes", "sore throat"), ("yes that's what I meant", "sore throat"), ("sore throat", "sore throat"),
+    ("No, keep my words", "sour throat"), ("no", "sour throat"), ("sour throat", "sour throat")])
+def test_a_typo_is_checked_with_the_patient(answer, want):
+    chat, said = typo_chat()
+    assert said == ["Just checking: did you mean “sore throat”?"] and chat.state()["choices"]
+    chat.reader = lambda *a: pytest.fail("the AI was called")
+    chat.reply(answer)
+    assert chat.record()["symptoms"] == want and chat.current == "anything_else"
+    assert chat.report()["patient_words"]["symptoms"].startswith("sour throat")  # what they typed is still there
+
+
+def test_a_different_answer_to_did_you_mean_is_read_as_a_new_answer():
+    chat, _ = typo_chat()
+    chat.reader = lambda *a: form(r("symptoms", quote="my stomach"))
+    chat.reply("No, I meant my stomach")
+    assert chat.record()["symptoms"] == "my stomach" and chat.current == "anything_else"
+
+
+def test_a_typo_is_only_asked_about_once_and_nothing_is_lost():
+    chat, _ = typo_chat()
+    assert "did you mean" not in " ".join(chat.reply("sour throat i said ok"))
+    chat, _ = typo_chat()
+    chat.skip()
+    assert chat.record()["symptoms"] == "sour throat"
+
+
+def test_the_ai_cannot_swap_in_a_diagnosis():
+    for typed, meant in (("sour", "strep"), ("throat", "tonsillitis"), ("sour throat", "influenza"), ("sour", "call 911")):
+        chat, said = typo_chat(typed=typed, meant=meant)
+        assert "did you mean" not in said[0] and chat.record()["symptoms"] == "sour throat"
+
+
+def test_a_typo_in_an_emergency_phrase_still_stops():
+    assert typo_chat("bad chest pian", "pian", "pain")[1] == [safety.EMERGENCY_MESSAGE]
+
+
+def test_a_typo_in_a_correction_is_checked_too():
+    chat = at("symptoms")
+    to_summary(chat)
+    chat.reader = lambda *a: {**form(r("symptoms", quote="sour throat"), agrees="no"), "typos": [{"typed": "sour", "meant": "sore"}]}
+    assert "did you mean" in chat.reply("I have a sour throat")[0]
+    assert "summary right" in chat.reply("Yes")[0] and chat.record()["symptoms"] == "sore throat"
+
+
+# ---- found by playing with the chat ----------------------------------------
+@pytest.mark.parametrize("said,start,end,want", [
+    ("i slept from 10pm to 3.30 am", "22:00", "03:30", 5.5), ("10 pm to 330am", "22:00", "03:30", 5.5),
+    ("10.15 to 6.45", "22:15", "06:45", 8.5), ("2230 to 0530", "22:30", "05:30", 7), ("ten thirty to six", "22:30", "06:00", 7.5),
+    ("quarter to 11 until quarter past 6", "22:45", "06:15", 7.5), ("10 30 pm to 5 am", "22:30", "05:00", 6.5)])
+def test_times_can_be_written_in_many_ways(said, start, end, want):
+    assert checks.check(Q["sleep_hours"], r("sleep_hours", quote=said, start=start, end=end), said) == want
+
+
+def test_a_made_up_time_is_still_caught():
+    for start, end in (("22:00", "04:30"), ("23:00", "03:30")):
+        with pytest.raises(checks.Rejected):
+            checks.check(Q["sleep_hours"], r("sleep_hours", quote="from 10pm to 3.30 am", start=start, end=end), "from 10pm to 3.30 am")
+
+
+def test_a_second_symptom_with_a_new_typo_is_checked_too():
+    """The patient types another symptom instead of answering "did you mean"."""
+    chat = at("symptoms")
+    having = {"typed": "havinf", "meant": "having"}
+    say = lambda text, *typos: setattr(chat, "reader", lambda *a: {**form(r("symptoms", quote=text)), "typos": list(typos)}) or chat.reply(text)[0]
+    assert "“im having fever”" in say("im havinf fevre", having, {"typed": "fevre", "meant": "fever"})
+    assert "“im having fever; im having sore throat”" in say("im havinf soor throat", having, {"typed": "soor", "meant": "sore"})
+    chat.reply("Yes")
+    assert chat.record()["symptoms"] == "im having fever; im having sore throat" and chat.current == "anything_else"
+
+
+def test_one_typo_can_hide_another():
+    def reader(questions, reply, *rest):
+        pair = ("throst", "throat") if "throst" in reply else ("sour", "sore")
+        return {**form(r("symptoms", quote=reply)), "typos": [dict(zip(("typed", "meant"), pair))]}
+    chat = at("symptoms", reader)
+    assert "did you mean “sore throat”" in chat.reply("sour throst")[0]
+    chat.reply("Yes")
+    assert chat.record()["symptoms"] == "sore throat"
+
+
+def test_an_outage_on_the_second_look_still_asks():
+    calls = []
+
+    def reader(questions, reply, *rest):
+        calls.append(reply)
+        if len(calls) > 1:
+            raise ai.AIError("down")
+        return {**form(r("symptoms", quote=reply)), "typos": [{"typed": "stif", "meant": "stiff"}]}
+    assert "stiff neck" in at("symptoms", reader).reply("stif neck")[0]
+
+
+# ---- found by the testing session ------------------------------------------
+@pytest.mark.parametrize("text", ["yes my chest feels tight", "yes and I can't catch my breath", "right, I passed out earlier"])
+def test_an_emergency_in_reply_to_did_you_mean_stops(text):
+    chat, _ = typo_chat()
+    chat.reader = lambda *a: form()
+    assert chat.reply(text) == [safety.EMERGENCY_MESSAGE]
+
+
+def test_a_new_symptom_in_reply_to_did_you_mean_is_not_lost():
+    chat, _ = typo_chat()
+    chat.reader = lambda *a: form(r("symptoms", quote="right knee hurts"))
+    chat.reply("right knee hurts")
+    assert "right knee hurts" in chat.record()["symptoms"]
+
+
+def test_yes_but_is_not_a_yes_when_the_change_cannot_be_made():
+    for value, quote in ((12, "my pain is 12"), (7, "my pain is worse")):
+        chat = at("symptoms")
+        to_summary(chat)
+        chat.reader = lambda *a: form(r("pain", value, quote), agrees="yes")
+        chat.reply("yes but " + quote)
+        assert chat.stage != "done" and not chat.confirmed
+
+
+def test_an_off_scale_change_asks_that_question_again():
+    chat = at("sleep_hours")
+    to_summary(chat)
+    chat.reader = lambda *a: form(r("pain", 12, "my pain is 12"), agrees="yes")
+    assert "from 0 to 10" in chat.reply("yes but my pain is 12")[0] and chat.current == "pain"
+    chat.reply("7")
+    assert chat.stage == "confirming" and chat.record()["pain"] == 7
+
+
+def test_a_lone_number_at_the_summary_is_not_guessed():
+    chat = at("sleep_hours")
+    to_summary(chat)
+    chat.reader = lambda *a: form(r("mood", 7, "7"))
+    assert "What should I change" in chat.reply("7")[0]
+
+
+@pytest.mark.parametrize("text", [
+    "I passed out at 11 and slept till 7", "passed out on the couch", "I have a chest cold and my back aches",
+    "My chest is fine but my knee hurts"])
+def test_false_alarms_from_the_testing_session(text):
+    assert safety.find_backup(text) is None
+
+
+def test_passing_out_is_never_ignored_when_the_ai_is_down():
+    def down(*a):
+        raise ai.AIError("down")
+    assert at("mood", down).reply("I passed out at 11") == [safety.EMERGENCY_MESSAGE]
+
+
+def test_hours_and_minutes():
+    assert checks.check(Q["sleep_hours"], r("sleep_hours", 7.5, "7 hours and 30 minutes"), "7 hours and 30 minutes") == 7.5
+
+
+def test_an_earlier_answer_can_be_corrected_part_way():
+    chat = at("pain")
+    chat.reply("3")
+    chat.reader = lambda *a: form(r("pain", 6, "my pain is 6"), r("sleep_hours", status="unclear"))
+    said = chat.reply("Actually my pain is 6")[0]
+    assert chat.record()["pain"] == 6 and "changed your pain to 6 out of 10" in said and chat.current == "sleep_hours"
+    chat.reader = lambda *a: form(r("sleep_hours", 6, "6 hours"), r("pain", 2, "2"))  # no sign of a correction
+    chat.reply("6 hours, up 2 times")
+    assert chat.record()["pain"] == 6 and chat.record()["sleep_hours"] == 6
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("chest pian", "medical"), ("chestpain", "medical"), ("it hurts in my chest", "medical"), ("my chest is killing me", "medical"),
+    ("throat is closing up", "medical"), ("I want to end it all", "crisis"), ("suicide", "crisis"), ("I want to hurt myself", "crisis")])
+def test_emergencies_and_crises_still_stop_with_no_ai(text, kind):
+    def down(*a):
+        raise ai.AIError("down")
+    assert at("symptoms", down).reply(text) == [safety.MESSAGES[kind]]
+
+
+def test_a_symptom_given_at_the_last_question_is_kept():
+    late = "just this cough I forgot to mention"
+    chat = at("anything_else", lambda *a: form(r("anything_else", quote="no", status="none"), r("symptoms", quote=late)))
+    chat.reply("no, " + late)
+    assert chat.record()["symptoms"] == late and chat.stage == "confirming" and not chat.extras()
+
+
+def test_a_late_symptom_and_a_message_are_both_kept():
+    text = "I also have a cough and my son has the spare key"
+    chat = at("anything_else", lambda *a: form(r("symptoms", quote="a cough"), r("anything_else", quote="my son has the spare key")))
+    chat.reply(text)
+    assert chat.record()["symptoms"] == "a cough" and "spare key" in chat.extras()["anything_else"]
+
+
+def test_a_correction_at_the_last_question_changes_the_record():
+    chat = at("pain")
+    chat.reply("3")
+    while chat.current != "anything_else":
+        chat.skip()
+    chat.reader = lambda *a: form(r("pain", 7, "my pain is 7"), r("anything_else", quote="actually my pain is 7"))
+    assert "changed your pain to 7" in chat.reply("actually my pain is 7")[0]
+    assert chat.record()["pain"] == 7 and not chat.extras()
+
+
+def test_something_to_pass_on_is_kept_even_when_said_early():
+    chat = at("mood", lambda *a: form(r("mood", 3, "fine I guess"), r("anything_else", quote="my wife fell yesterday")))
+    chat.reply("fine I guess, but my wife fell yesterday")
+    chat.reader = lambda *a: pytest.fail("the AI was called")
+    while chat.current != "anything_else":
+        chat.skip()
+    chat.reply("No")
+    assert chat.extras() == {"anything_else": "my wife fell yesterday"}
+
+
+@pytest.mark.parametrize("text,want", [
+    ("about an hour and a half", 1.5), ("7h30", 7.5), ("7 hours and 15 minutes", 7.25), ("twenty four hours", 24), ("a couple of hours", 2)])
+def test_lengths_of_time_in_words(text, want):
+    assert checks.check(Q["sleep_hours"], r("sleep_hours", want, text), text) == want
+
+
+@pytest.mark.parametrize("text", ["nope, I meant my stomach", "I meant my stomach"])
+def test_other_ways_to_say_no_i_meant(text):
+    chat, _ = typo_chat()
+
+    def down(*a):
+        raise ai.AIError("down")
+    chat.reader = down
+    assert "trouble" in chat.reply(text)[0]  # an outage must not lose our place
+    chat.reader = lambda *a: form(r("symptoms", quote="my stomach"))
+    chat.reply(text)
+    assert chat.record()["symptoms"] == "my stomach"
+
+
+def test_a_new_symptom_inside_an_old_word_is_added():
+    chat = at("symptoms", lambda *a: form(r("symptoms", quote="heart racing")))
+    chat.reply("heart racing")
+    to_summary(chat)
+    chat.reader = lambda *a: form(r("symptoms", quote="ear", adds=True))
+    chat.reply("also my ear")
+    assert chat.record()["symptoms"] == "heart racing; ear"
+    chat.reader = lambda *a: form(r("symptoms", status="none", adds=True))
+    chat.reply("nothing to add")
+    assert chat.record()["symptoms"] == "heart racing; ear"
+
+
+def test_a_very_long_number_does_not_break_the_check_in():
+    chat = at("pain", lambda *a: form(r("pain", None, "9")))
+    chat.reply("9" * 400)
+    json.dumps(chat.state(), allow_nan=False)
+    assert chat.current == "pain"
+
+
+def test_more_swear_word_spellings():
+    for text in ("f*ck", "fck", "f**king", "shitload"):
+        assert wording.clean(text) != text
+    for text in ("skin prick test", "I prick my finger"):
+        assert wording.clean(text) == text
+
+
+def test_look_first_line():
+    chat = at("pain", lambda *a: form(r("symptoms", quote="a rash"), question="Is it the cream?"))
+    chat.reply("7")
+    chat.reply("3")
+    chat.reply("a rash. Is it the cream?")
+    assert chat.report()["look_first"] == ["Pain: 7 out of 10", "Sleep: 3 hours", "1 question for the care team"]
+    calm = at("pain")
+    calm.reply("6")
+    assert calm.report()["look_first"] == []

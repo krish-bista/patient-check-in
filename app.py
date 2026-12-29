@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from checkin import ai
 from checkin.engine import CheckIn
+from checkin.wording import SWEARS
 
 ROOT = Path(__file__).resolve().parent
 RECORDS = ROOT / "records"
@@ -22,6 +23,8 @@ sessions = {}
 class Said(BaseModel):
     text: str = ""
     key: str = ""
+    value: float = 0
+    patient: str = ""
 
 
 def answer(sid, messages):
@@ -30,9 +33,7 @@ def answer(sid, messages):
     # The latest chat, with how each reply was read, for working out what went wrong.
     (RECORDS / "last_chat.json").write_text(json.dumps(c.state(), indent=2, ensure_ascii=False), encoding="utf-8")
     if c.stage in ("done", "stopped"):
-        s = c.state()
-        saved = {k: s[k] for k in ("date", "stage", "record", "stop", "for_care_team")}
-        (RECORDS / f"{sid}.json").write_text(json.dumps(saved, indent=2, ensure_ascii=False), encoding="utf-8")
+        (RECORDS / f"{sid}.json").write_text(json.dumps(c.report(), indent=2, ensure_ascii=False), encoding="utf-8")
     return {"id": sid, "messages": messages, **c.state()}
 
 
@@ -43,10 +44,11 @@ def find(sid):
 
 
 @app.post("/api/start")
-def start():
+def start(said: Said):
     sid = secrets.token_hex(8)
-    sessions[sid] = CheckIn()
-    return {**answer(sid, sessions[sid].start()), "ai_ready": ai.configured(), "model": ai.model_name()}
+    known = {p["id"] for p in patients()}  # made-up test patients only, never a real name
+    sessions[sid] = CheckIn(patient=said.patient if said.patient in known else "")
+    return {**answer(sid, sessions[sid].start()), "ai_ready": ai.configured(), "model": ai.model_name(), "swears": SWEARS}
 
 
 @app.post("/api/{sid}/reply")
@@ -57,6 +59,11 @@ def reply(sid: str, said: Said):
 @app.post("/api/{sid}/skip")
 def skip(sid: str):
     return answer(sid, find(sid).skip())
+
+
+@app.post("/api/{sid}/choose")
+def choose(sid: str, said: Said):
+    return answer(sid, find(sid).choose(said.value))
 
 
 @app.post("/api/{sid}/change")

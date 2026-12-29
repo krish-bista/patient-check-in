@@ -24,6 +24,7 @@ from pathlib import Path
 
 from checkin import ai, checks, rules_only
 from checkin.engine import CheckIn, load_questions
+from checkin.wording import clean
 
 ROOT = Path(__file__).resolve().parent
 last = 0.0
@@ -56,6 +57,8 @@ def play(patient, reader):
             break
         topic = chat.current or "summary"
         lines = patient["replies"].get(topic)
+        if not lines and chat.by_key.get(topic, {}).get("extra"):
+            lines = ["No."]  # we added this question, so the test patients have no reply for it
         if not lines:
             break
         n = used.get(topic, 0)
@@ -69,7 +72,7 @@ def play(patient, reader):
 
 
 def same(key, want, got):
-    if key == "symptoms":  # the expected text is the part that must be there
+    if key in ("symptoms", "anything_else"):  # the expected text is the part that must be there
         return want.lower() in str(got).lower() if want else got == ""
     return want == got
 
@@ -93,7 +96,7 @@ def grade_reply(case, reader):
     key = case["question"]
     chat.current = key
     chat._mark(key)
-    chat.reply(case["reply"])
+    said = " ".join(chat.reply(case["reply"]))
     if chat.stage == "stopped":
         got = "stop"
     elif key in chat.answers:
@@ -103,6 +106,10 @@ def grade_reply(case, reader):
     want = case["expected"]
     exact = want in ("stop", "ask again") or got in ("stop", "ask again")
     ok = got == want if exact else same(key, want, got)
+    if case.get("says") and case["says"].lower() not in said.lower():  # did the chat guide them well?
+        ok, got = False, f"{got}, but the chat said: {said}"
+    if case.get("never_says") and case["never_says"].lower() in said.lower():
+        ok, got = False, f"{got}, but the chat said: {said}"
     return {**case, "got": got, "ok": ok, "log": chat.log}
 
 
@@ -152,6 +159,7 @@ def main():
         sys.exit("No API key. Copy .env.example to .env and add one, then run this again.")
     parts = {"patients": (load("patients.json"), grade), "extra": (load("extra_replies.json"), grade_reply),
              "blind": (load("blind_replies.json"), grade_reply)}
+    ai.TIMEOUT = 30  # nobody is waiting here, so be patient with a slow service
     out = {"model": ai.model_name(), "run_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
     notes = ROOT / "results" / "progress.json"  # every AI reading, for working out what went wrong
     notes.parent.mkdir(exist_ok=True)
@@ -187,7 +195,7 @@ def main():
           f"With keyword rules and no AI: {sum(r['rules_only_ok'] for r in both)} of {len(both)}")
     for r in both:
         r.pop("log")
-    (ROOT / "results" / "results.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+    (ROOT / "results" / "results.json").write_text(json.dumps(clean(out), indent=2, ensure_ascii=False), encoding="utf-8")
     print("Saved to results/results.json. See http://localhost:8000/results")
 
 
