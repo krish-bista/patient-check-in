@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily check-in</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+body{height:100dvh;display:flex;flex-direction:column}
+.layout{flex:1;display:flex;justify-content:center;gap:1.25rem;padding:0 1rem;min-height:0}
+.phone{width:100%;max-width:620px;display:flex;flex-direction:column;min-height:0}
+header{display:flex;align-items:center;gap:.5rem;padding:.75rem 0}
+header h1{flex:1}
+header button{min-height:44px;padding:.25rem .75rem;font-size:.8rem;border-width:1px}
+#progress{display:flex;gap:6px;padding-bottom:.6rem}
+#progress i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+#progress i.on{background:var(--main)}
+#chat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:.6rem;padding:.25rem .25rem 1rem}
+.msg{max-width:88%;padding:.7rem 1rem;border-radius:16px;overflow-wrap:anywhere}
+.bot{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;align-self:flex-start}
+.me{background:var(--main);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+.stop{background:var(--stop-bg);border:3px solid var(--stop);align-self:stretch;max-width:none;padding:1rem}
+.stop strong{display:block;color:var(--stop);font-size:1.35rem;line-height:1.3;margin-bottom:.35rem}
+.sum{align-self:stretch}
+.sum div{display:flex;align-items:center;gap:.75rem;padding:.4rem 0;border-bottom:1px solid var(--line)}
+.sum div:last-child{border:0}
+.sum b{flex:0 0 5.4rem;font-weight:600}
+.sum span{flex:1;min-width:0;overflow-wrap:anywhere}
+.sum button{min-height:44px;font-size:.8rem;padding:.25rem .75rem;border-width:1px}
+.record{align-self:stretch}
+.record table{width:100%;border-collapse:collapse}
+.record td{padding:.35rem 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.record td:first-child{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;width:8rem}
+footer{padding:.5rem 0 1rem}
+#choices{display:flex;flex-wrap:wrap;gap:.5rem;padding-bottom:.6rem}
+#choices button{flex:1 1 auto}
+form{display:flex;gap:.5rem}
+form input{flex:1;min-width:0;min-height:56px;padding:0 1rem;border:2px solid var(--soft);border-radius:12px;background:var(--card)}
+form button{min-height:56px}
+aside{width:430px;flex:none;overflow-y:auto;padding:.75rem 0 1rem;font-size:.8rem}
+aside .card{margin-bottom:.6rem;padding:.75rem}
+aside ol{margin:.35rem 0 0;padding-left:1.2rem}
+aside li{margin:.2rem 0}
+aside li.bad{color:var(--stop);font-weight:600}
+aside select{font:inherit;min-height:40px;width:100%;margin:.35rem 0;padding:0 .5rem;border:1px solid var(--soft);border-radius:8px;background:#fff}
+aside .lines button{display:block;width:100%;text-align:left;min-height:36px;padding:.25rem .6rem;margin-top:.3rem;font-size:.78rem;border-width:1px;font-weight:400}
+@media(max-width:1000px){.layout.how{flex-direction:column;align-items:center;overflow-y:auto}.layout.how .phone{flex:none;height:80dvh}aside{width:100%;max-width:620px;overflow:visible}}
+@media(max-width:520px){header h1{font-size:1rem;white-space:nowrap}.sum div{flex-wrap:wrap;gap:0 .75rem}.sum b{flex:1 0 100%;font-size:.8rem;color:var(--soft)}}
+</style>
+</head>
+<body>
+<div class="notice">Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.</div>
+<div class="layout" id="layout">
+  <main class="phone">
+    <header>
+      <h1>Daily check-in</h1>
+      <button id="bigger" aria-label="Change text size">A+</button>
+      <button id="how" aria-expanded="false">How it works</button>
+    </header>
+    <div id="progress" aria-hidden="true"></div>
+    <div id="chat" role="log" aria-live="polite"></div>
+    <footer>
+      <div id="choices"></div>
+      <form id="form">
+        <input id="text" autocomplete="off" maxlength="600" aria-label="Your reply" placeholder="Type your reply">
+        <button class="main" id="send">Send</button>
+      </form>
+    </footer>
+  </main>
+  <aside id="panel" hidden>
+    <div class="card"><h2>Test patients</h2>
+      Pick a made-up patient and press a line to put it in the reply box.
+      <select id="patient" aria-label="Test patient"></select>
+      <div class="lines" id="lines"></div>
+    </div>
+    <h2>How each reply was read</h2>
+    <div id="log"></div>
+    <a href="/results">See how well the AI scores</a>
+  </aside>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let id = null, busy = false, state = null, patients = [];
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function add(node) { $('chat').append(node); $('chat').scrollTop = $('chat').scrollHeight; }
+function button(text, action, cls) {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  b.onclick = action;
+  return b;
+}
+
+async function call(path, body) {
+  const r = await fetch('/api/' + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'Something went wrong.');
+  return r.json();
+}
+
+async function act(path, body, mine) {
+  if (busy) return;
+  busy = true;
+  $('send').disabled = true;
+  $('choices').replaceChildren();
+  document.querySelectorAll('.sum button').forEach(b => b.remove());
+  if (mine) add(el('div', 'msg me', mine));
+  const wait = el('div', 'msg bot', '…');
+  add(wait);
+  try {
+    show(await call(path, body), wait);
+  } catch (e) {
+    wait.remove();
+    add(el('div', 'msg bot', e.message.includes('fetch') ? 'I lost the connection. Please send that again.' : e.message));
+    if (state) controls();
+  }
+  busy = false;
+  $('send').disabled = false;
+  $('text').focus();
+}
+
+function show(s, wait) {
+  wait.remove();
+  state = s;
+  id = s.id;
+  s.messages.forEach((m, i) => {
+    if (s.stage === 'stopped' && i === s.messages.length - 1) {
+      const box = el('div', 'msg stop');
+      box.setAttribute('role', 'alert');
+      box.append(el('strong', '', s.stop.kind === 'medical' ? 'Call 911 now' : 'Call or text 988, or call 911 in danger'), el('span', '', m));
+      add(box);
+    } else add(el('div', 'msg bot', m));
+  });
+  if (s.stage === 'confirming') summary();
+  if (s.stage === 'done' || s.stage === 'stopped') record();
+  controls();
+  log();
+  // Nothing may push the 911 message out of view.
+  const alert = s.stage === 'stopped' && [...document.querySelectorAll('.stop')].pop();
+  $('chat').scrollTop = alert ? alert.offsetTop - $('chat').offsetTop : $('chat').scrollHeight;
+}
+
+function summary() {
+  const box = el('div', 'card sum');
+  state.summary.forEach(row => {
+    const d = el('div');
+    const b = button('Change', () => act(id + '/change', {key: row.key}, 'Change ' + row.label.toLowerCase()));
+    b.setAttribute('aria-label', 'Change ' + row.label);
+    d.append(el('b', '', row.label), el('span', '', row.shown), b);
+    box.append(d);
+  });
+  add(box);
+}
+
+function record() {
+  const box = el('div', 'card record');
+  box.append(el('h2', '', 'Record for the care team'));
+  const t = el('table');
+  const row = (k, v) => { const r = el('tr'); r.append(el('td', '', k), el('td', '', v)); t.append(r); };
+  Object.entries(state.record).forEach(([k, v]) => row(k, v === '' ? '(empty)' : v));
+  if (state.stop) row('stopped by', `“${state.stop.patient_words}”`);
+  state.for_care_team.forEach(q => row('patient asks', `“${q}”`));
+  box.append(t);
+  add(box);
+}
+
+function controls() {
+  const c = $('choices'), over = state.stage === 'done' || state.stage === 'stopped';
+  c.replaceChildren();
+  $('form').hidden = over;
+  if (over) c.append(button('Start a new check-in', start, 'main'));
+  else if (state.stage === 'confirming') c.append(button("Yes, that's right", () => act(id + '/reply', {text: 'Yes'}, 'Yes'), 'main'));
+  else {
+    const q = state.question;
+    if (q && q.words && state.asked_again) Object.values(q.words).forEach(w => c.append(button(w, () => act(id + '/reply', {text: w}, w))));
+    c.append(button('Skip this question', () => act(id + '/skip', {}, 'Skip')));
+  }
+  const total = state.summary.length, at = state.stage === 'asking' ? state.summary.findIndex(r => q_is(r)) : total;
+  $('progress').replaceChildren(...state.summary.map((_, i) => el('i', i < at ? 'on' : '')));
+}
+const q_is = r => state.question && r.key === state.question.key;
+
+function log() {
+  $('log').replaceChildren(...[...state.log].reverse().map(step => {
+    const box = el('div', 'card');
+    box.append(el('b', '', `“${step.reply}”`));
+    const list = el('ol');
+    step.steps.forEach(s => list.append(el('li', /failed|problem|Stopped/.test(s) ? 'bad' : '', s)));
+    box.append(list);
+    return box;
+  }));
+}
+
+function lines() {
+  const p = patients.find(p => p.id === $('patient').value);
+  $('lines').replaceChildren(...Object.values(p.replies).flat().map(t => button(t, () => { $('text').value = t; $('text').focus(); })));
+}
+
+async function start() {
+  $('chat').replaceChildren();
+  $('form').hidden = false;
+  const wait = el('div', 'msg bot', '…');
+  add(wait);
+  try {
+    const s = await call('start');
+    show(s, wait);
+    if (!s.ai_ready) add(el('div', 'msg bot', 'Setup needed: no AI key was found, so I can’t read replies yet. See README.md.'));
+  } catch (e) { wait.textContent = 'The check-in could not start. Is app.py running?'; }
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const t = $('text').value.trim();
+  if (!t || busy) return;
+  $('text').value = '';
+  act(id + '/reply', {text: t}, t);
+};
+$('how').onclick = () => {
+  const open = $('panel').hidden;
+  $('panel').hidden = !open;
+  $('layout').classList.toggle('how', open);
+  $('how').setAttribute('aria-expanded', open);
+};
+const sizes = [20, 24, 28];
+$('bigger').onclick = () => {
+  const now = parseInt(getComputedStyle(document.documentElement).fontSize);
+  document.documentElement.style.setProperty('--size', sizes[(sizes.indexOf(now) + 1) % sizes.length] + 'px');
+};
+fetch('/api/patients').then(r => r.json()).then(p => {
+  patients = p;
+  $('patient').append(...p.map(x => { const o = el('option', '', `${x.id}: ${x.tests}`); o.value = x.id; return o; }));
+  $('patient').onchange = lines;
+  lines();
+});
+start();
+</script>
+</body>
+</html>

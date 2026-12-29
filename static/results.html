@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How well the AI scores</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+:root{--size:17px}
+main{max-width:980px;margin:0 auto;padding:1.25rem 1rem 3rem}
+h1{font-size:1.5rem}
+section{margin-top:1.5rem}
+.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;margin-top:1rem}
+.top b{display:block;font-size:2rem;line-height:1.2}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{text-align:left;padding:.45rem .6rem .45rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+.no{color:var(--stop);font-weight:700}
+.ok{color:var(--main);font-weight:700}
+</style>
+</head>
+<body>
+<div class="notice">Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.</div>
+<main>
+  <h1>How well the AI scores</h1>
+  <p id="intro">Loading…</p>
+  <div class="top" id="top"></div>
+  <div id="tables"></div>
+  <p><a href="/">Back to the check-in</a></p>
+</main>
+<script>
+const el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; return e; };
+const show = v => v === '' || v === undefined || v === null ? '(empty)' : String(v);
+function table(title, note, heads, rows) {
+  const s = el('section', undefined, 'card'), w = el('div', undefined, 'scroll'), t = el('table'), h = el('tr');
+  heads.forEach(x => h.append(el('th', x)));
+  t.append(h);
+  rows.forEach(r => { const tr = el('tr'); r.cells.forEach(c => tr.append(el('td', c))); tr.append(el('td', r.ok ? r.yes : r.no, r.ok ? 'ok' : 'no')); t.append(tr); });
+  w.append(t);
+  s.append(el('h2', title), el('p', note, 'small'), w);
+  document.getElementById('tables').append(s);
+}
+fetch('/api/results').then(r => r.json()).then(d => {
+  const intro = document.getElementById('intro');
+  if (!d.patients) { intro.textContent = 'No results yet. Run python evaluate.py, then reload this page.'; return; }
+  intro.textContent = `Real run of ${d.model} on ${d.run_at}. Made by evaluate.py, which plays each conversation through the same code as the chat.`;
+  const top = document.getElementById('top');
+  const count = (list, key, text) => { const c = el('div', undefined, 'card'); c.append(el('b', `${list.filter(r => r[key]).length} of ${list.length}`), el('span', text)); top.append(c); };
+  count(d.patients, 'ok', 'test patients recorded exactly right');
+  count(d.extra, 'ok', 'extra replies we wrote, handled right');
+  count(d.planted, 'caught', 'planted AI mistakes caught by the checks');
+  const rec = r => r.stopped_at ? 'Stopped, 911 message' : Object.entries(r.record).filter(([k]) => k !== 'confirmed').map(([, v]) => show(v)).join(' · ');
+  table('The 12 test patients', 'The result is mood, pain, sleep and symptoms.', ['Patient', 'What it tests', 'Result', ''],
+    d.patients.map(r => ({cells: [r.id, r.tests, rec(r)], ok: r.ok, yes: 'Right', no: 'Wrong: ' + r.wrong.join(', ')})));
+  table('Extra replies', 'Written by us to be awkward.', ['Question', 'Reply', 'Expected', 'Got', ''],
+    d.extra.map(r => ({cells: [r.question, r.reply, show(r.expected), show(r.got)], ok: r.ok, yes: 'Right', no: 'Wrong'})));
+  table('Planted mistakes', 'Wrong readings we wrote by hand, to prove the checks work. No AI is used in this part.', ['Mistake', 'What the check said', ''],
+    d.planted.map(r => ({cells: [r.mistake, r.why], ok: r.caught, yes: 'Caught', no: 'Missed'})));
+});
+</script>
+</body>
+</html>

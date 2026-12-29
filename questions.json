@@ -1,0 +1,44 @@
+[
+  {
+    "key": "mood",
+    "label": "Mood",
+    "type": "scale",
+    "min": 1,
+    "max": 5,
+    "guide": "How the patient feels: 1 very low, 2 low, 3 okay, 4 good, 5 very good.",
+    "words": {"1": "Very low", "2": "Low", "3": "Okay", "4": "Good", "5": "Very good"},
+    "ask": "How is your mood today?",
+    "ask_again": "I want to get this right. Would you say your mood is very low, low, okay, good or very good?"
+  },
+  {
+    "key": "pain",
+    "label": "Pain",
+    "type": "number",
+    "whole": true,
+    "min": 0,
+    "max": 10,
+    "unit": "out of 10",
+    "guide": "Pain from 0 (none) to 10 (worst). The patient must give a number, or say they have no pain.",
+    "ask": "How bad is your pain, from 0 to 10? 0 is no pain and 10 is the worst.",
+    "ask_again": "Could you give me one whole number for your pain, from 0 (none) to 10 (worst)?"
+  },
+  {
+    "key": "sleep_hours",
+    "label": "Sleep",
+    "type": "hours",
+    "min": 0,
+    "max": 24,
+    "unit": "hours",
+    "guide": "Hours slept last night, as a number of hours or as the times they fell asleep and woke up.",
+    "ask": "How long did you sleep last night?",
+    "ask_again": "About how many hours did you sleep last night? Your best guess is fine."
+  },
+  {
+    "key": "symptoms",
+    "label": "Symptoms",
+    "type": "text",
+    "guide": "Anything physical the patient notices, in their own words.",
+    "ask": "Do you have any symptoms today? Tell me in your own words, or say no.",
+    "ask_again": "Is anything bothering you today, like an ache or a cough? You can also say no."
+  }
+]

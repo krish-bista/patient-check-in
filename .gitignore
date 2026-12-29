@@ -18,3 +18,7 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+
+# Check-ins saved while testing
+records/
+.pytest_cache/

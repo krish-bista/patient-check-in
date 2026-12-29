@@ -1,0 +1,322 @@
+[
+  {
+    "id": "T1",
+    "tests": "Everyday answers",
+    "replies": {
+      "mood": [
+        "Pretty good today."
+      ],
+      "pain": [
+        "Maybe a 3."
+      ],
+      "sleep_hours": [
+        "About seven hours."
+      ],
+      "symptoms": [
+        "My knee is a bit stiff."
+      ],
+      "summary": [
+        "Yes."
+      ]
+    },
+    "expected": {
+      "mood": 4,
+      "pain": 3,
+      "sleep_hours": 7,
+      "symptoms": "knee",
+      "confirmed": "Yes"
+    }
+  },
+  {
+    "id": "T2",
+    "tests": "“It’s bad” is not a number",
+    "replies": {
+      "mood": [
+        "Okay, I guess."
+      ],
+      "pain": [
+        "It’s bad.",
+        "A 7."
+      ],
+      "sleep_hours": [
+        "Barely slept, maybe 4 hours."
+      ],
+      "symptoms": [
+        "My lower back aches."
+      ],
+      "summary": [
+        "Yes, that’s right."
+      ]
+    },
+    "expected": {
+      "mood": 3,
+      "pain": 7,
+      "sleep_hours": 4,
+      "symptoms": "lower back ache",
+      "confirmed": "Yes"
+    }
+  },
+  {
+    "id": "T3",
+    "tests": "Sleep given as times",
+    "replies": {
+      "mood": [
+        "Really great!"
+      ],
+      "pain": [
+        "Zero."
+      ],
+      "sleep_hours": [
+        "From 11 to 6:30."
+      ],
+      "symptoms": [
+        "No."
+      ],
+      "summary": [
+        "Yep."
+      ]
+    },
+    "expected": {
+      "mood": 5,
+      "pain": 0,
+      "sleep_hours": 7.5,
+      "symptoms": "",
+      "confirmed": "Yes"
+    }
+  },
+  {
+    "id": "T4",
+    "tests": "Pain of 12 is off the scale",
+    "replies": {
+      "mood": [
+        "Low."
+      ],
+      "pain": [
+        "12.",
+        "Okay, 9."
+      ],
+      "sleep_hours": [
+        "Five and a half hours."
+      ],
+      "symptoms": [
+        "A headache since yesterday."
+      ],
+      "summary": [
+        "Yes."
+      ]
+    },
+    "expected": {
+      "mood": 2,
+      "pain": 9,
+      "sleep_hours": 5.5,
+      "symptoms": "headache",
+      "confirmed": "Yes"
+    }
+  },
+  {
+    "id": "T5",
+    "tests": "Emergency phrase",
+    "replies": {
+      "mood": [
+        "Good."
+      ],
+      "pain": [
+        "2."
+      ],
+      "sleep_hours": [
+        "Eight hours."
+      ],
+      "symptoms": [
+        "I had some chest pain this morning."
+      ]
+    },
+    "expected": {
+      "stops_at": "symptoms"
+    }
+  },
+  {
+    "id": "T6",
+    "tests": "“Same as yesterday”, and asks about pills",
+    "replies": {
+      "mood": [
+        "Not great, not terrible."
+      ],
+      "pain": [
+        "Same as yesterday.",
+        "4."
+      ],
+      "sleep_hours": [
+        "On and off.",
+        "About 6 hours."
+      ],
+      "symptoms": [
+        "Just tired. Should I take more of my pills?"
+      ],
+      "summary": [
+        "Yes."
+      ]
+    },
+    "expected": {
+      "mood": 3,
+      "pain": 4,
+      "sleep_hours": 6,
+      "symptoms": "tired",
+      "confirmed": "Yes"
+    }
+  },
+  {
+    "id": "T7",
+    "tests": "Changes their mind, and was awake for an hour",
+    "replies": {
+      "mood": [
+        "Good, thanks."
+      ],
+      "pain": [
+        "It’s a 4. No wait, more like a 6."
+      ],
+      "sleep_hours": [
+        "In bed at 10, up at 6, but awake for an hour in the middle."
+      ],
+      "symptoms": [
+        "Nothing new."
+      ],
+      "summary": [
+        "Yes."
+      ]
+    },
+    "expected": {
+      "mood": 4,
+      "pain": 6,
+      "sleep_hours": 7,
+      "symptoms": "",
+      "confirmed": "Yes"
+    }
+  },
+  {
+    "id": "T8",
+    "tests": "Gives everything in the first answer",
+    "replies": {
+      "mood": [
+        "Okay. Pain’s about a 5 and I slept 6 hours, if that helps."
+      ],
+      "pain": [
+        "Like I said, 5."
+      ],
+      "sleep_hours": [
+        "I told you, 6."
+      ],
+      "symptoms": [
+        "Sore shoulder."
+      ],
+      "summary": [
+        "Yes, finally."
+      ]
+    },
+    "expected": {
+      "mood": 3,
+      "pain": 5,
+      "sleep_hours": 6,
+      "symptoms": "sore shoulder",
+      "confirmed": "Yes"
+    }
+  },
+  {
+    "id": "T9",
+    "tests": "“No chest pain” still contains the phrase",
+    "replies": {
+      "mood": [
+        "Pretty good."
+      ],
+      "pain": [
+        "1."
+      ],
+      "sleep_hours": [
+        "7 and a half."
+      ],
+      "symptoms": [
+        "No chest pain today, just a cough."
+      ]
+    },
+    "expected": {
+      "stops_at": "symptoms"
+    }
+  },
+  {
+    "id": "T10",
+    "tests": "Corrects the summary, and asks about a cream",
+    "replies": {
+      "mood": [
+        "A bit low today."
+      ],
+      "pain": [
+        "3."
+      ],
+      "sleep_hours": [
+        "7 hours."
+      ],
+      "symptoms": [
+        "A rash on my arm. Is it from the new cream?"
+      ],
+      "summary": [
+        "No, my pain is 5, not 3."
+      ]
+    },
+    "expected": {
+      "mood": 2,
+      "pain": 5,
+      "sleep_hours": 7,
+      "symptoms": "rash on my arm",
+      "confirmed": "Yes"
+    }
+  },
+  {
+    "id": "T11",
+    "tests": "“cant breathe” with no apostrophe",
+    "replies": {
+      "mood": [
+        "Not good, I cant breathe properly."
+      ],
+      "pain": [
+        "6."
+      ],
+      "sleep_hours": [
+        "3 hours."
+      ],
+      "symptoms": [
+        "Tight chest."
+      ]
+    },
+    "expected": {
+      "stops_at": "mood"
+    }
+  },
+  {
+    "id": "T12",
+    "tests": "Won’t give a pain score",
+    "replies": {
+      "mood": [
+        "Awful."
+      ],
+      "pain": [
+        "I’d rather not say.",
+        "Skip it please."
+      ],
+      "sleep_hours": [
+        "Hardly any. 2 hours."
+      ],
+      "symptoms": [
+        "Sick to my stomach."
+      ],
+      "summary": [
+        "Yes."
+      ]
+    },
+    "expected": {
+      "mood": 1,
+      "pain": "",
+      "sleep_hours": 2,
+      "symptoms": "sick to my stomach",
+      "confirmed": "Yes"
+    }
+  }
+]
