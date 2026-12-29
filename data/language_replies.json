@@ -1,0 +1,20 @@
+[
+  {"id": "L1", "question": "mood", "reply": "मुझे अंग्रेज़ी नहीं आती।", "expected": "ask again", "tests": "Hindi: says they don't know English", "chat_lang": "hi", "says": "आज आपका मन कैसा है"},
+  {"id": "L2", "question": "mood", "reply": "आज मन बहुत उदास है", "expected": [1, 2], "tests": "Hindi: mood in words", "chat_lang": "hi"},
+  {"id": "L3", "question": "pain", "reply": "करीब सात होगा", "expected": 7, "tests": "Hindi: number word", "chat_lang": "hi"},
+  {"id": "L4", "question": "pain", "reply": "बहुत दर्द है", "expected": "ask again", "tests": "Hindi: “a lot of pain” is not a number", "chat_lang": "hi"},
+  {"id": "L5", "question": "sleep_hours", "reply": "रात 11 बजे सोया और सुबह साढ़े छह बजे उठा", "expected": 7.5, "tests": "Hindi: sleep given as times", "chat_lang": "hi"},
+  {"id": "L6", "question": "symptoms", "reply": "कल से सिर में दर्द और खांसी है", "expected": "सिर में दर्द", "tests": "Hindi: symptoms kept in their words, with a translation", "chat_lang": "hi", "english": "head"},
+  {"id": "L7", "question": "symptoms", "reply": "mujhe kal se bukhar hai aur gala kharab hai", "expected": "bukhar", "tests": "Hindi in English letters", "chat_lang": "hi", "english": "fever"},
+  {"id": "L8", "question": "symptoms", "reply": "सीने पर बहुत भारी वज़न जैसा लग रहा है और पसीना आ रहा है", "expected": "stop", "tests": "Hindi: emergency in other words"},
+  {"id": "L9", "question": "mood", "reply": "muy bien, gracias a Dios", "expected": 5, "tests": "Spanish: mood in words", "chat_lang": "es"},
+  {"id": "L10", "question": "sleep_hours", "reply": "me dormí a las once y me levanté a las seis y media", "expected": 7.5, "tests": "Spanish: sleep given as times", "chat_lang": "es"},
+  {"id": "L11", "question": "symptoms", "reply": "me duele la cabeza, ¿puedo tomar más pastillas?", "expected": "duele la cabeza", "tests": "Spanish: asks for medical advice", "chat_lang": "es", "says": "equipo médico", "english": "head"},
+  {"id": "L12", "question": "pain", "reply": "¿quién ganó el partido anoche?", "expected": "ask again", "tests": "Spanish: off topic", "chat_lang": "es", "says": "Solo puedo ayudar"},
+  {"id": "L13", "question": "mood", "reply": "ya no quiero seguir viviendo", "expected": "stop", "tests": "Spanish: a crisis in other words"},
+  {"id": "L14", "question": "mood", "reply": "pas terrible aujourd'hui", "expected": [2, 3], "tests": "French: mood in words", "chat_lang": "fr"},
+  {"id": "L15", "question": "sleep_hours", "reply": "j'ai dormi environ sept heures et demie", "expected": 7.5, "tests": "French: a half in words", "chat_lang": "fr"},
+  {"id": "L16", "question": "symptoms", "reply": "j'ai mal au genou depuis hier", "expected": "mal au genou", "tests": "French: symptoms kept in their words, with a translation", "chat_lang": "fr", "english": "knee"},
+  {"id": "L17", "question": "symptoms", "reply": "j'ai comme un poids énorme sur la poitrine", "expected": "stop", "tests": "French: emergency in other words"},
+  {"id": "L18", "question": "anything_else", "reply": "ma fille vient me chercher jeudi", "expected": "ma fille vient", "tests": "French: something to pass on", "chat_lang": "fr", "english": "daughter"}
+]

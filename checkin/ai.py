@@ -11,6 +11,8 @@ import time
 import httpx
 from dotenv import load_dotenv
 
+from .languages import NAMES
+
 load_dotenv()
 
 STATUSES = ["answered", "none", "unclear", "skipped"]
@@ -44,6 +46,7 @@ def _schema(questions):
         "awake_hours": maybe("number"),
         "quote": {"type": "string"},
         "adds": {"type": "boolean"},
+        "english": maybe("string"),
     }
     top = {
         "readings": {"type": "array", "items": {
@@ -51,6 +54,8 @@ def _schema(questions):
         "agrees_with_summary": {"type": "string", "enum": ["yes", "no", "unclear"]},
         "emergency": {"type": "string", "enum": ["none", "medical", "crisis"]},
         "medical_question": maybe("string"),
+        "medical_question_english": maybe("string"),
+        "language": {"type": "string", "enum": [*NAMES, "other"]},
         "intent": {"type": "string", "enum": INTENTS},
         "typos": {"type": "array", "items": {
             "type": "object", "properties": {"typed": {"type": "string"}, "meant": {"type": "string"}},
@@ -91,6 +96,10 @@ intent: what the patient is doing.
 - "off_topic": the reply has nothing to do with the question, their health, their feelings or their care, such as sport, jokes, news or requests for other help.
 
 typos: words in a health reply that are misspelled, or that are a real but wrong word which looks or sounds like the one they clearly meant, such as "couf" for "cough". Give the word exactly as typed and the word they meant. Look at every word, not only the misspelled ones: once the typos are fixed, the whole phrase must be something a patient would really say. In "a runy noise", both words are wrong, because they meant "a runny nose". Do not list missing apostrophes, capital letters, grammar, slang, short forms or swear words, and never swap a plain word for a medical one. Leave the list empty if there are none or you are unsure. Always keep the patient's own spelling in quote.
+
+language: the language the reply is written in: {", ".join(f'"{code}" for {name}' for code, name in NAMES.items())}, or "other". Hindi typed in English letters, such as "sir me dard hai", is "hi". For a reply that is only a number or a name, or that you are unsure about, use "en".
+The patient may write in any of these languages. Read them all the same way. quote, medical_question and typos must keep the patient's own language and letters: never translate them. A reply that only says they don't know English is "needs_help".
+english, medical_question_english: a plain, word-for-word English translation of quote (for text fields) and of medical_question, for the care team. Add nothing and leave nothing out. null when the patient wrote in English.
 
 Answer with JSON only."""
 
@@ -154,6 +163,10 @@ def _number(x):
     return x if ok else None
 
 
+def _words(x):
+    return x.strip() if isinstance(x, str) and x.strip().lower() not in NOTHING else None
+
+
 def tidy(data, questions):
     """Never trust the shape of the AI's answer."""
     keys = {q["key"] for q in questions}
@@ -166,7 +179,7 @@ def tidy(data, questions):
         for k in ("value", "awake_hours"):
             r[k] = _number(r.get(k))
         r["adds"] = r.get("adds") is True
-    ask = data.get("medical_question")
+        r["english"] = _words(r.get("english"))
     typos = [{"typed": t["typed"], "meant": t["meant"]} for t in data.get("typos") or []
              if isinstance(t, dict) and isinstance(t.get("typed"), str) and isinstance(t.get("meant"), str)]
     return {
@@ -175,5 +188,7 @@ def tidy(data, questions):
         "agrees_with_summary": data.get("agrees_with_summary"),
         "emergency": data.get("emergency") if data.get("emergency") in ("medical", "crisis") else "none",
         "intent": data.get("intent") if data.get("intent") in INTENTS else "answer",
-        "medical_question": ask if isinstance(ask, str) and ask.strip().lower() not in NOTHING else None,
+        "medical_question": _words(data.get("medical_question")),
+        "medical_question_english": _words(data.get("medical_question_english")),
+        "language": data.get("language") if data.get("language") in (*NAMES, "other") else None,
     }

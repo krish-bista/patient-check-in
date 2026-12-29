@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from checkin import ai
+from checkin import ai, languages
 from checkin.engine import CheckIn
 from checkin.wording import SWEARS
 
@@ -28,6 +28,7 @@ class Said(BaseModel):
     key: str = ""
     value: float = 0
     patient: str = ""
+    lang: str = "en"
     heard: list[str] = []
 
 
@@ -62,13 +63,18 @@ def find(sid):
 def start(said: Said):
     sid = secrets.token_hex(8)
     known = {p["id"] for p in patients()}  # made-up test patients only, never a real name
-    sessions[sid] = CheckIn(patient=said.patient if said.patient in known else "")
+    sessions[sid] = CheckIn(patient=said.patient if said.patient in known else "", lang=said.lang)
     return {**answer(sid, sessions[sid].start()), "ai_ready": ai.configured(), "model": ai.model_name(), "swears": SWEARS}
 
 
 @app.post("/api/{sid}/reply")
 def reply(sid: str, said: Said):
     return step(sid, lambda c: c.reply(said.text, said.heard[:20]))
+
+
+@app.post("/api/{sid}/language")
+def language(sid: str, said: Said):
+    return answer(sid, find(sid).set_language(said.lang))
 
 
 @app.post("/api/{sid}/skip")
@@ -93,14 +99,23 @@ def back(sid: str):
     if c.stage in ("done", "stopped") or not past.get(sid):
         return answer(sid, [])
     c = past[sid].pop()
+    c.lang, c.picked = sessions[sid].lang, sessions[sid].picked  # going back never changes the language
     c.log = sessions[sid].log + [{"reply": "(pressed Go back)", "question": sessions[sid].current or "summary",
                                   "steps": ["The last answer was undone."]}]
     if c.typo and c.stage == "asking" and c.typo["field"] == c.current:  # the question is asked afresh
         c.answers.pop(c.current, None)
         c.words.pop(c.current, None)
+        c.english.pop(c.current, None)
     c.typo, c.typos, c.typos_asked, c.asked_again = None, [], set(), 0
     sessions[sid] = c
-    return answer(sid, [f"{GO_BACK} " + (c.by_key[c.current]["ask"] if c.current else "Is this summary right?")])
+    return answer(sid, [c._t(GO_BACK) + " " + (c._q(c.current)["ask"] if c.current else c._t("Is this summary right?"))])
+
+
+@app.get("/api/languages")
+def all_languages():
+    """What the page needs to show itself in each language."""
+    english = {"en": {"name": "English", "speech": "en-CA", "text": {}}}
+    return english | {code: {k: p[k] for k in ("name", "speech", "text")} for code, p in languages.PACKS.items()}
 
 
 @app.get("/api/results")
