@@ -230,7 +230,7 @@ class CheckIn:
             # "Fainted" can be misheard as "painted", so the safety rule reads the other guesses too.
             hit = hit or next(filter(None, map(safety.find_phrase, heard)), None)
         if hit:
-            note(f"Safety rule: found “{hit[1]}”. Stopped before any AI was used.")
+            note(f"Safety rule: found {'an emergency phrase' if secret else f'“{hit[1]}”'}. Stopped before any AI was used.")
             self._follow(languages.of_phrase(hit[1]), note)
             return self._halt(hit[0], text, "phrase")
         note("Safety rule: no emergency phrase.")
@@ -360,7 +360,8 @@ class CheckIn:
         """Patient ID and password, a new ID, or a guest. No AI is used, and passwords are never logged."""
         backup = safety.find_backup(text, ai_down=True)
         if backup:
-            note(f"Backup phrases, which need no AI: found “{backup[1]}”. Stopped.")
+            found = "an emergency phrase" if self.stage in SECRET else f"“{backup[1]}”"  # it may be part of a password
+            note(f"Backup phrases, which need no AI: found {found}. Stopped.")
             return self._halt(backup[0], text, "backup")
         if self.stage == "name":
             return self._name(text, short, own, note)
@@ -773,6 +774,27 @@ class CheckIn:
             self.memory.save(self.report(), clean({k: v for k, v in self.answers.items() if v is not None}), clean(self.words))
         except sqlite3.Error as e:  # the record file is still saved, so the patient can finish
             self.log[-1]["steps"].append(f"Database problem: {e}. The next check-in won't remember this one.")
+
+    def stop_if_urgent(self, text, heard=(), private=False):
+        """For a reply that came too late to be used as an answer. The AI won't read it, so the stricter phrases are used,
+        and it still counts after the chat has finished. Returns the emergency message, or [] if there is nothing urgent.
+        private: it was typed as a password, so it is never written down."""
+        words = text.strip()[:LONGEST]
+        if self.stage == "stopped" or any(s["reply"] == words for s in self.log):  # already read
+            return []
+        private = private or self.stage in SECRET
+        if private:
+            words = "(typed as a password)"
+        hit = next(filter(None, map(safety.find_phrase, [text, *heard])), None)
+        found_by = "phrase" if hit else "backup"
+        hit = hit or safety.find_backup(text, ai_down=True)
+        if not hit:
+            return []
+        step = {"reply": "(sign-in reply)" if self.stage in SIGN_IN else words, "question": self.current or "summary",
+                "steps": [f"Safety rule: found {'an emergency phrase' if private else f'“{hit[1]}”'}. Stopped before any AI was used."]}
+        self.log.append(step)
+        self._follow(languages.of_phrase(hit[1]), step["steps"].append)
+        return self._halt(hit[0], words, found_by)
 
     def _halt(self, kind, words, found_by):
         if self.stage in SECRET:

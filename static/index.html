@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#ebf2fe">
 <title>Daily check-in</title>
 <link rel="preload" href="/static/fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
@@ -17,9 +18,10 @@
     <button type="button" id="how" aria-expanded="false" aria-controls="panel" data-ta="How it works"><span class="how" data-t>How it works</span><span class="q">?</span></button>
   </header>
   <div id="bar" aria-hidden="true"><i></i></div>
-  <div id="scroll" tabindex="0" role="region" data-ta="Your check-in">
+  <div id="scroll" class="first" tabindex="0" role="region" data-ta="Your check-in">
     <div class="wide">
-      <div id="chat" role="log" aria-live="polite" data-ta="Conversation"></div>
+      <div id="chat" role="log" aria-live="polite" data-ta="Conversation"><div class="wait"><div class="skeleton" aria-hidden="true"><i class="long-line"></i><i></i><i class="big"></i><i class="long-line"></i><div class="pick"><i></i><i></i></div></div><p class="sr" data-t>Reading your answer</p></div></div>
+      <div id="report" lang="en"></div>
       <div id="answers"></div>
     </div>
   </div>
@@ -29,7 +31,7 @@
       <textarea id="text" rows="1" maxlength="600" data-ta="Your answer"></textarea>
       <input type="password" id="secret" maxlength="600" autocomplete="off" data-ta="Type your password" hidden>
       <button type="button" id="talk" class="talk"></button>
-      <button class="main" id="send" data-ta="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l7.5 7.5-2.1 2.1-3.9-3.9V20h-3V9.700l-3.900 3.900-2.100-2.100z"/></svg></button>
+      <button class="main" id="send" data-ta="Send" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l7.5 7.5-2.1 2.1-3.9-3.9V20h-3V9.700l-3.900 3.900-2.100-2.100z"/></svg></button>
     </form>
     <div class="notice"><div id="notice">Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.</div><div id="notice2" hidden></div></div>
   </footer>

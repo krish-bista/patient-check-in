@@ -1434,3 +1434,233 @@ def test_go_back_returns_to_the_follow_up(signed_in):
     signed_in("reply", text="yes")  # the knee still hurts, so it asks about new symptoms
     back_to = signed_in("back")
     assert "knee" in back_to["messages"][0] and back_to["record"]["symptoms"] == ""
+
+
+# ---- an answer sent again because the reply to it was lost -----------------
+def test_a_repeat_is_never_used_for_the_next_question(web):
+    start = len(web("reply", text="Good")["log"])
+    first = web("choose", value=3, turn=start)  # the page never gets this
+    again = web("choose", value=3, turn=start)
+    assert again["question"]["key"] == "sleep_hours" and again["record"]["sleep_hours"] == ""
+    assert again["messages"] == first["messages"] and again["log"] == first["log"]
+    assert web("choose", value=8, turn=len(again["log"]))["record"]["sleep_hours"] == 8
+
+
+def test_a_repeated_reply_skip_back_or_change_does_nothing(web):
+    turn = len(web("back")["log"])
+    for path, body, key in (("reply", {"text": "Good"}, "pain"), ("skip", {}, "sleep_hours"), ("back", {}, "pain")):
+        first = web(path, turn=turn, **body)
+        again = web(path, turn=turn, **body)
+        assert first["question"]["key"] == again["question"]["key"] == key, path
+        assert first["messages"] == again["messages"] and first["record"] == again["record"]
+        turn = len(again["log"])
+    for _ in range(3):
+        turn = len(web("skip", turn=turn)["log"])
+    summary = web("reply", text="No", turn=turn)
+    assert summary["stage"] == "confirming"
+    turn = len(summary["log"])
+    first = web("change", key="mood", turn=turn)
+    assert web("change", key="mood", turn=turn)["messages"] == first["messages"]
+    # The page still shows the summary, so a "Yes" there is about that summary, not about mood.
+    after = web("reply", text="Yes", turn=turn)
+    assert after["stage"] == "done" and after["record"] == summary["record"] | {"confirmed": "Yes"}
+
+
+def test_a_lost_confirmation_still_finishes(web):
+    for _ in range(4):
+        web("skip")
+    turn = len(web("reply", text="No")["log"])
+    first = web("reply", text="Yes", turn=turn)
+    again = web("reply", text="Yes", turn=turn)
+    assert first["stage"] == again["stage"] == "done" and first["messages"] == again["messages"]
+
+
+def test_a_lost_emergency_message_is_shown_again(web):
+    turn = len(web("reply", text="Good")["log"])
+    web("reply", text="I have chest pain", turn=turn)
+    for path, body in (("reply", {"text": "I have chest pain"}), ("choose", {"value": 3}), ("skip", {}), ("back", {})):
+        again = web(path, turn=turn, **body)
+        assert again["stage"] == "stopped" and again["messages"] == [safety.EMERGENCY_MESSAGE], path
+
+
+@pytest.mark.parametrize("body", [{"text": "I have chest pain"}, {"text": "my chest feels tight"},
+                                  {"text": "I think I'm having a heart attack"}, {"text": "quiero morir"},
+                                  {"text": "I painted", "heard": ["I painted", "I fainted"]}])
+def test_an_emergency_is_never_ignored_as_a_repeat(web, body):
+    import app
+
+    def no_ai(*_):
+        raise ai.AIError("no connection")
+    list(app.sessions.values())[-1].reader = no_ai
+    turn = len(web("reply", text="Good")["log"])
+    web("choose", value=3, turn=turn)  # the page never gets this, and then the patient types something else
+    assert web("reply", turn=turn, **body)["stage"] == "stopped"
+
+
+def test_an_emergency_after_a_lost_confirmation_still_stops(web):
+    for _ in range(4):
+        web("skip")
+    turn = len(web("reply", text="No")["log"])
+    assert web("reply", text="Yes", turn=turn)["stage"] == "done"  # the page never gets this
+    after = web("reply", text="I have chest pain", turn=turn)
+    assert after["stage"] == "stopped" and after["messages"] == [safety.EMERGENCY_MESSAGE]
+
+
+def test_a_repeat_the_ai_already_read_is_not_an_emergency(web):
+    import app
+    words = "I passed out on the couch at 11 and woke at 7"
+    list(app.sessions.values())[-1].reader = lambda *_: form(r("sleep_hours", 8, words))
+    for path, body in (("reply", {"text": "Good"}), ("choose", {"value": 3})):
+        turn = len(web(path, **body)["log"])
+    first = web("reply", text=words, turn=turn)
+    assert first["stage"] == "asking"
+    assert web("reply", text=words, turn=turn)["messages"] == first["messages"]
+
+
+def test_a_repeat_waits_for_the_first_try(web):
+    import threading
+    import app
+    chat = list(app.sessions.values())[-1]
+    turn, reading, carry_on = len(web("reply", text="Good")["log"]), threading.Event(), threading.Event()
+
+    def slow(*_):
+        reading.set()
+        carry_on.wait(5)
+        return form(r("pain", 3, "a three or so"))
+    chat.reader = slow
+    got = {}
+    send = lambda name: got.update({name: web("reply", text="a three or so", turn=turn)})
+    first, again = (threading.Thread(target=send, args=(n,)) for n in ("first", "again"))
+    first.start()
+    assert reading.wait(5)
+    again.start()
+    again.join(0.2)
+    assert again.is_alive()
+    carry_on.set()
+    first.join(5), again.join(5)
+    assert got["first"]["messages"] == got["again"]["messages"] and got["again"]["record"]["pain"] == 3
+    assert got["again"]["question"]["key"] == "sleep_hours" and got["again"]["record"]["sleep_hours"] == ""
+
+
+def test_a_changed_answer_after_a_lost_one_takes_its_place(web):
+    turn = len(web("reply", text="Good")["log"])
+    web("choose", value=3, turn=turn)  # the page never gets this
+    for value in (9, 9, 4):  # changed, tried again, then changed once more
+        after = web("choose", value=value, turn=turn)
+        assert after["record"]["pain"] == value and after["question"]["key"] == "sleep_hours" and "missed" not in after
+    undone = web("back", turn=len(after["log"]))  # Go back still goes back one question only
+    assert undone["question"]["key"] == "pain" and undone["record"]["mood"] == 4
+
+
+def test_a_changed_reply_or_a_skip_then_an_answer(web):
+    turn = len(web("skip")["log"])
+    web("skip", turn=turn)
+    assert web("choose", value=2, turn=turn)["record"]["pain"] == 2
+    turn = len(web("back")["log"])
+    web("reply", text="3", turn=turn)
+    after = web("reply", text="4", turn=turn)
+    assert after["record"]["pain"] == 4 and after["patient_words"]["pain"] == "4"
+    assert [s["reply"] for s in after["log"]][-3:] == ["3", "(answered again)", "4"]  # nothing is dropped from the log
+
+
+def test_an_answer_after_a_lost_language_change_or_go_back(web):
+    turn = len(web("reply", text="Good")["log"])
+    web("language", lang="es", turn=turn)
+    after = web("choose", value=3, turn=turn)
+    assert after["record"]["pain"] == 3 and after["lang"] == "es"
+    turn = len(after["log"])
+    web("back", turn=turn)
+    after = web("choose", value=7, turn=turn)  # the page still showed the sleep question
+    assert after["record"]["pain"] == 3 and after["record"]["sleep_hours"] == 7
+
+
+def test_an_answer_that_can_not_be_used_says_so(web, tmp_path):
+    from fastapi.testclient import TestClient
+    import app
+    client = TestClient(app.app)
+    new = client.post("/api/start", json={}).json()
+    send = lambda text: client.post(f"/api/{new['id']}/reply", json={"text": text, "turn": 0}).json()
+    guest = send("Continue as guest")
+    after = send("Create a patient ID")
+    assert after["missed"] and after["messages"] == guest["messages"] and after["question"]["key"] == "mood"
+    for _ in range(4):
+        web("skip")
+    turn = len(web("reply", text="No")["log"])
+    web("reply", text="Yes", turn=turn)
+    after = web("change", key="pain", turn=turn)
+    assert after["missed"] and after["stage"] == "done"
+
+
+@pytest.mark.parametrize("path,body", [("choose", {"value": 3}), ("skip", {}), ("back", {}), ("language", {"lang": "es"}), ("reply", {"text": "3"})])
+def test_an_emergency_that_was_never_sent_still_counts(web, path, body):
+    web("reply", text="Good")
+    assert web("skip", unsent=[{"text": "I feel a bit tired"}])["stage"] == "asking"
+    after = web(path, unsent=[{"text": "I have chest pain"}], **body)
+    assert after["stage"] == "stopped" and after["missed"] and after["stop"]["patient_words"] == "I have chest pain"
+    assert after["lang"] == ("es" if path == "language" else "en")
+
+
+def test_words_that_were_read_are_not_checked_again_as_unsent(web):
+    import app
+    words = "I passed out on the couch at 11 and woke at 7"
+    list(app.sessions.values())[-1].reader = lambda *_: form(r("sleep_hours", 8, words))
+    web("reply", text="Good")
+    turn = len(web("choose", value=3)["log"])
+    web("reply", text=words, turn=turn)
+    assert web("choose", value=7, turn=turn, unsent=[{"text": words}])["record"]["sleep_hours"] == 7
+
+
+@pytest.mark.parametrize("path,body,words", [("reply", {"text": "I have chest pain"}, "I have chest pain"),
+                                             ("reply", {"text": "quiero morir"}, "quiero morir"),
+                                             ("reply", {"text": "suicide99", "secret": True}, None),
+                                             ("choose", {"value": 3, "unsent": [{"text": "I have chest pain"}]}, "I have chest pain")])
+def test_an_emergency_in_an_ended_chat_is_answered_and_not_saved(web, tmp_path, path, body, words):
+    from fastapi.testclient import TestClient
+    import app
+    client, files = TestClient(app.app), set(tmp_path.iterdir())
+    after = client.post(f"/api/gone/{path}", json=body)
+    if words is None:
+        assert "suicide99" not in after.text
+        return
+    assert after.status_code == 200 and after.json()["stage"] == "stopped" and after.json()["stop"]["patient_words"] == words
+    assert set(tmp_path.iterdir()) == files and "gone" not in app.sessions
+    assert client.post("/api/gone/reply", json={"text": "Good"}).status_code == 404
+
+
+def test_a_password_is_masked_even_when_it_comes_late(web):
+    from fastapi.testclient import TestClient
+    import app
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    send = lambda text, turn: client.post(f"/api/{sid}/reply", json={"text": text, "turn": turn})
+    turn = len(send("Create a patient ID", 0).json()["log"])
+    turn = len(send("sunflower", turn).json()["log"])
+    send("sunflower", turn)  # signed in, but the page never gets this
+    after = send("want to die 22", turn)
+    assert after.json()["stage"] == "stopped" and "want to die 22" not in after.text
+    assert after.json()["stop"]["patient_words"] == "(typed as a password)"
+
+
+def test_an_unsent_spoken_emergency_is_found_in_the_other_guesses(web):
+    web("reply", text="Good")
+    after = web("choose", value=3, unsent=[{"text": "I painted", "heard": ["I painted", "I fainted"]}])
+    assert after["stage"] == "stopped"
+
+
+@pytest.mark.parametrize("late", [True, False])
+@pytest.mark.parametrize("password", ["my throat xK9 closing", "suicide 9"])
+def test_no_part_of_a_password_is_written_down(web, tmp_path, late, password):
+    from fastapi.testclient import TestClient
+    import app
+    client = TestClient(app.app)
+    sid = client.post("/api/start", json={}).json()["id"]
+    send = lambda text, turn, **more: client.post(f"/api/{sid}/reply", json={"text": text, "turn": turn, **more})
+    turn = len(send("Create a patient ID", 0).json()["log"])
+    if late:
+        turn = len(send("sunflower", turn).json()["log"])
+        send("sunflower", turn)  # signed in, but the page never gets this
+    after = send(password, turn)
+    gone = client.post("/api/gone/reply", json={"text": password, "secret": True})
+    assert after.json()["stage"] == gone.json()["stage"] == "stopped"
+    kept = after.text + gone.text + "".join(f.read_text(encoding="utf-8") for f in tmp_path.glob("*.json"))
+    assert not any(part in kept.lower() for part in ("xk9", "suicide"))
