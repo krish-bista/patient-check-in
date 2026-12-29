@@ -64,6 +64,7 @@ readings: one entry for each field the reply gives information about. Always inc
 - status "none": only for a text field, when the patient says there is nothing to report.
 - status "unclear": it is vague, off topic, compares with another day, or needs a guess. Never turn words such as "awful" or "mild" into a number for a number or hours field.
 - status "skipped": the patient refuses or asks to skip it.
+- A scale field is different: patients answer it in everyday words, so words are enough. Pick the closest point on its scale, set status "answered" and put that point's number in value. Use "unclear" only when the reply says nothing about how they feel.
 - value: the number for scale, number and hours fields, otherwise null. If the patient corrects themselves, use the final number. Give the number they said even when it is out of range.
 - start, end, awake_hours: only when sleep is given as times. Use the 24-hour clock, such as "22:15" and "05:45". Assume a normal night if they don't say am or pm. awake_hours is time awake in between, or null. Then leave value null; do not do the arithmetic.
 - quote: the exact words from the reply that you relied on, copied character for character. For a text field, copy just the symptom words and leave out any question.
@@ -85,6 +86,9 @@ def _post(body, tries=4):
         try:
             r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=30)
         except httpx.HTTPError as e:
+            if attempt < tries - 1:  # free services are sometimes slow, so try again
+                time.sleep(2 ** attempt)
+                continue
             raise AIError(f"could not reach the AI service ({type(e).__name__})") from e
         if r.status_code in (429, 500, 502, 503) and attempt < tries - 1:
             time.sleep(min(2 ** attempt * 2, 15))
@@ -123,6 +127,17 @@ def read(questions, reply, stage, asked, answers):
         raise AIError("the AI gave an answer that couldn't be read") from e
 
 
+def _number(x):
+    """Some models send "4" instead of 4."""
+    if isinstance(x, str):
+        try:
+            x = float(x)
+        except ValueError:
+            return None
+    ok = isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1000
+    return x if ok else None
+
+
 def tidy(data, questions):
     """Never trust the shape of the AI's answer."""
     keys = {q["key"] for q in questions}
@@ -133,7 +148,7 @@ def tidy(data, questions):
         for k in ("start", "end"):
             r[k] = r[k] if isinstance(r.get(k), str) and r[k].lower() not in NOTHING else None
         for k in ("value", "awake_hours"):
-            r[k] = r[k] if isinstance(r.get(k), (int, float)) and not isinstance(r[k], bool) else None
+            r[k] = _number(r.get(k))
     ask = data.get("medical_question")
     return {
         "readings": readings,

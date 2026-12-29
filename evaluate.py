@@ -3,12 +3,16 @@
     python evaluate.py          needs an API key, uses about 75 requests
     python evaluate.py T7 X3    runs only those cases and saves nothing
 
+If the AI service drops out, run it again: it carries on from the last finished case.
+Finished cases are never re-rolled, right or wrong. Changing the code or the model starts over.
+
 Four parts:
   1. The 12 test patients, played from start to finish.
   2. Extra replies we wrote ourselves. They are not in the AI's instructions.
   3. Planted mistakes: wrong AI readings we wrote by hand, to test the checks. No AI is used.
   4. The same cases as 1 and 2 with keyword rules in place of the AI, to see what the AI adds.
 """
+import hashlib
 import json
 import os
 import sys
@@ -32,7 +36,7 @@ def paced(*args):
     try:
         return ai.read(*args)
     except ai.AIError as e:  # an outage is not a score, so don't record one
-        sys.exit(f"\nStopped: {e}. Nothing was saved. Wait a minute and run it again.")
+        sys.exit(f"\nStopped: {e}. Finished cases are kept. Wait a minute, then run it again to carry on.")
 
 
 def load(name):
@@ -77,7 +81,7 @@ def grade(patient, reader):
     else:
         wrong = [k for k in want if not same(k, want[k], got[k])]
         ok = chat.stage == "done" and not wrong
-    return {"id": patient["id"], "tests": patient["tests"], "ok": ok, "wrong": wrong, "record": got,
+    return {"id": patient["id"], "tests": patient["tests"], "ok": ok, "wrong": wrong, "record": got, "log": chat.log,
             "stopped_at": stopped_at, "expected": want}
 
 
@@ -97,7 +101,7 @@ def grade_reply(case, reader):
     want = case["expected"]
     exact = want in ("stop", "ask again") or got in ("stop", "ask again")
     ok = got == want if exact else same(key, want, got)
-    return {**case, "got": got, "ok": ok}
+    return {**case, "got": got, "ok": ok, "log": chat.log}
 
 
 PLANTED = [
@@ -126,21 +130,47 @@ def planted():
     return rows
 
 
+def version():
+    """Changes when anything that could change a score changes."""
+    files = [*sorted((ROOT / "checkin").glob("*.py")), ROOT / "questions.json", *sorted((ROOT / "data").glob("*.json"))]
+    text = ai.model_name() + "".join(f.read_text(encoding="utf-8") for f in files)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def show_why(row):
+    for step in row["log"]:
+        for s in step["steps"]:
+            if "no emergency phrase" not in s:
+                print(f"       “{step['reply']}”: {s}")
+
+
 def main():
     only = {a.upper() for a in sys.argv[1:]}
     if not ai.configured():
         sys.exit("No API key. Copy .env.example to .env and add one, then run this again.")
     parts = {"patients": (load("patients.json"), grade), "extra": (load("extra_replies.json"), grade_reply)}
     out = {"model": ai.model_name(), "run_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    notes = ROOT / "results" / "progress.json"  # every AI reading, for working out what went wrong
+    notes.parent.mkdir(exist_ok=True)
+    saved = json.loads(notes.read_text(encoding="utf-8")) if notes.exists() else {}
+    if saved.get("version") != version():
+        saved = {"version": version(), "rows": {}}
     for part, (cases, judge) in parts.items():
         out[part] = []
         for case in cases:
             if only and case["id"] not in only:
                 continue
-            row = judge(case, paced)
+            row = None if only else saved["rows"].get(case["id"])
+            if not row:
+                row = judge(case, paced)
+                if not only:
+                    saved["rows"][case["id"]] = row
+                    notes.write_text(json.dumps(saved, indent=2, ensure_ascii=False), encoding="utf-8")
             out[part].append(row)
             detail = "" if row["ok"] else f"   got {row.get('got', row.get('record'))}  {row.get('wrong', '')}"
             print(("PASS " if row["ok"] else "FAIL ") + f"{case['id']:4} {case['tests']}{detail}", flush=True)
+            if not row["ok"]:
+                show_why(row)
     if only:
         return
     out["planted"] = planted()
@@ -152,7 +182,8 @@ def main():
     both = out["patients"] + out["extra"]
     print(f"With AI: {sum(r['ok'] for r in both)} of {len(both)}. "
           f"With keyword rules and no AI: {sum(r['rules_only_ok'] for r in both)} of {len(both)}")
-    (ROOT / "results").mkdir(exist_ok=True)
+    for r in both:
+        r.pop("log")
     (ROOT / "results" / "results.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     print("Saved to results/results.json. See http://localhost:8000/results")
 

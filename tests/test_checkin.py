@@ -215,3 +215,50 @@ def test_rules_only_version_runs_every_case():
     rows = [evaluate.grade(p, rules_only.read) for p in evaluate.load("patients.json")]
     [evaluate.grade_reply(c, rules_only.read) for c in evaluate.load("extra_replies.json")]
     assert rows[0]["ok"] and sum(r["ok"] for r in rows) >= 6
+
+
+def test_slow_service_is_tried_again(monkeypatch):
+    monkeypatch.setenv("AI_API_KEY", "test")
+    monkeypatch.setattr(ai.time, "sleep", lambda s: None)
+    calls = []
+    good = json.dumps({"readings": [r("mood", "4", "Good")], "agrees_with_summary": "unclear", "emergency": "none"})
+
+    def post(*a, **k):
+        calls.append(1)
+        if len(calls) < 3:
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(200, json={"choices": [{"message": {"content": good}}]})
+
+    monkeypatch.setattr(ai.httpx, "post", post)
+    assert ai.read(load_questions(), "Good.", "asking", "mood", {})["readings"][0]["value"] == 4
+
+
+def test_scoring_run_carries_on_after_an_outage(monkeypatch, tmp_path):
+    """Finished cases are kept, including wrong ones, and are not asked again."""
+    import shutil
+    for d in ("data", "checkin"):
+        shutil.copytree(ROOT / d, tmp_path / d)
+    shutil.copy(ROOT / "questions.json", tmp_path)
+    monkeypatch.setattr(evaluate, "ROOT", tmp_path)
+    monkeypatch.setenv("AI_API_KEY", "test")
+    monkeypatch.setenv("AI_RPM", "1000000")
+    monkeypatch.setattr(sys, "argv", ["evaluate.py"])
+    monkeypatch.setattr(evaluate, "load", lambda n, load=evaluate.load: load(n) if n == "patients.json" else [])
+    asked, down = [], [True]
+
+    def read(questions, reply, *rest):
+        asked.append(reply)
+        if down[0] and reply == "Really great!":
+            raise ai.AIError("ReadTimeout")
+        return form() if reply == "Pretty good today." else STAND_IN[reply]  # T1 is wrong on purpose
+
+    monkeypatch.setattr(ai, "read", read)
+    with pytest.raises(SystemExit):
+        evaluate.main()
+    down[0] = False
+    first = asked.count("Pretty good today.")
+    evaluate.main()
+    out = json.loads((tmp_path / "results" / "results.json").read_text(encoding="utf-8"))
+    assert asked.count("Pretty good today.") == first
+    assert [x["ok"] for x in out["patients"]] == [False] + [True] * 11
+    assert "log" not in out["patients"][0]

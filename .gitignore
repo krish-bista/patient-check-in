@@ -22,3 +22,6 @@ dist/
 # Check-ins saved while testing
 records/
 .pytest_cache/
+
+# Notes from a scoring run in progress
+results/progress.json
