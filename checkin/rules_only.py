@@ -75,9 +75,11 @@ def read(questions, reply, stage, asked, answers):
             add(key, "unclear" if _pain(t) is None else "answered", value=_pain(t))
         elif key == "sleep_hours":
             add(key, "answered" if _sleep(t) else "unclear", **(_sleep(t) or {}))
-        elif key == "symptoms":
+        elif q["type"] == "text":
             first = re.split(r"(?<=[.!?])\s", reply)[0] if re.search(ADVICE, t) else reply
-            add(key, "none" if re.search(NOTHING, t) else "answered", quote=first)
+            add(key, "none" if re.search(NOTHING, t) else "answered", quote=first,
+                adds=bool(re.search(r"\b(also|add|forgot)\b", t)))
     agrees = "yes" if re.match(r"(yes|yep|yeah|correct|right)\b", t) else "no" if re.match(r"no\b", t) else "unclear"
-    return {"readings": readings, "agrees_with_summary": agrees, "emergency": "none",
+    intent = "needs_help" if re.search(r"\b(what do you mean|dont understand|why (do|are) you ask)", t) else "answer"
+    return {"readings": readings, "agrees_with_summary": agrees, "emergency": "none", "intent": intent,
             "medical_question": reply if re.search(ADVICE, t) else None}

@@ -1,6 +1,6 @@
 # Patient Check-in
 
-A short, friendly chat that checks in on a patient once a day. It asks about mood, pain, sleep and symptoms. AI turns the replies into a record for the care team, and the patient confirms it.
+A short, friendly chat that checks in on a patient once a day. It asks about mood, pain, sleep and symptoms, and whether there is anything else to pass on. AI turns the replies into a record for the care team, and the patient confirms it.
 
 > **Hackathon prototype. Not a medical device. It gives no medical advice and uses made-up data only.**
 
@@ -27,11 +27,11 @@ Press **How it works** to see how each reply was read, and to pick a made-up tes
 For each reply:
 
 1. **Safety rule (code).** If the reply contains "chest pain", "can't breathe" or "fainted", the chat stops and shows a fixed message to call 911. This runs before the AI.
-2. **AI reads the reply** and fills in a form: the value, and the exact words it relied on. It also flags emergencies said in other words, and requests for medical advice.
-3. **Code checks the AI.** Did the patient really say those words? Did they say that number? Is it in range? If not, the chat asks again. Sleep given as times is worked out by code.
+2. **AI reads the reply** and fills in a form: the value, and the exact words it relied on. It also flags emergencies said in other words, requests for medical advice, replies that are off topic, and likely typos. Plain answers such as "0", "zero" or the slider skip this step.
+3. **Code checks the AI.** Did the patient really say those words? Did they say that number? Is it in range? If not, the chat asks again in a way that fits: it explains the question, or guides the patient back if they strayed. Sleep given as times is worked out by code. If the AI misses an emergency or can't be reached, a backup list of phrases still stops the chat.
 4. **The patient confirms** the summary, or fixes it.
 
-The AI never writes anything the patient sees. Every sentence is fixed text in `questions.json`, `checkin/engine.py` or `checkin/safety.py`.
+If a symptom looks misspelled, such as "sour throat", the chat asks "did you mean sore throat?" and never asks about the same word twice. The AI suggests the spelling, and code allows it only if the two words are nearly the same. That word is the only thing from the AI that the patient sees. Every sentence is fixed text in `questions.json`, `checkin/engine.py` or `checkin/safety.py`.
 
 | File | What it does |
 |---|---|
@@ -39,17 +39,18 @@ The AI never writes anything the patient sees. Every sentence is fixed text in `
 | `checkin/safety.py` | Emergency phrases and the fixed messages |
 | `checkin/ai.py` | The AI step and its instructions |
 | `checkin/checks.py` | The checks on the AI |
+| `checkin/wording.py` | Hides swear words on screen and in the record |
 | `checkin/engine.py` | The conversation and the record |
 | `app.py`, `static/` | The web server and the screens |
 | `checkin/rules_only.py` | A version with no AI, used only for comparison in the scores |
-| `evaluate.py`, `data/` | Scores the AI on 12 test patients, 16 extra replies and a blind set |
+| `evaluate.py`, `data/` | Scores the AI on 12 test patients, 46 extra replies and a blind set |
 | `tests/` | Tests for the code around the AI, using a stand-in for the AI |
 
-Finished check-ins are saved in `records/` on your own computer.
+Finished check-ins are saved in `records/` on your own computer. Each one has the patient's test ID, the times, the five fields from the Record tab, and the patient's own words beside them. A "look at first" line lists high pain, very low mood, very little sleep and questions for the care team. Its limits are fixed numbers in `questions.json` that we chose, not medical advice. "Anything else" is included only if the patient added something.
 
 ## Check how well it works
 
-- `python evaluate.py` scores the real AI and takes about 8 minutes on the free limit. See the results at http://localhost:8000/results
+- `python evaluate.py` scores the real AI and takes about 7 minutes on the free limit. See the results at http://localhost:8000/results
 - `python evaluate.py T7 X3` runs only those cases.
 - `python -m pytest` tests the code without using AI.
 
@@ -61,6 +62,7 @@ Finished check-ins are saved in `records/` on your own computer.
 - Emergencies said in other words depend on the AI, so some could be missed.
 - Mood words become a number by the AI's judgment, so the patient confirms it.
 - Talking uses the browser's own speech recognition, which may send the sound to the browser's maker. It can mishear, so the patient sees the words before sending them. For safety, the emergency rule also reads the browser's other guesses.
+- Swear words are hidden with a word list, so unusual spellings can slip through.
 - English only.
 
 ## Tools used

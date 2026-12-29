@@ -14,7 +14,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 STATUSES = ["answered", "none", "unclear", "skipped"]
+TIMEOUT = 10  # seconds to wait for one try, so a patient is never left waiting for long
 NOTHING = ("null", "none", "")
+INTENTS = ["answer", "needs_help", "frustrated", "off_topic"]
 
 
 class AIError(Exception):
@@ -41,6 +43,7 @@ def _schema(questions):
         "end": maybe("string"),
         "awake_hours": maybe("number"),
         "quote": {"type": "string"},
+        "adds": {"type": "boolean"},
     }
     top = {
         "readings": {"type": "array", "items": {
@@ -48,6 +51,10 @@ def _schema(questions):
         "agrees_with_summary": {"type": "string", "enum": ["yes", "no", "unclear"]},
         "emergency": {"type": "string", "enum": ["none", "medical", "crisis"]},
         "medical_question": maybe("string"),
+        "intent": {"type": "string", "enum": INTENTS},
+        "typos": {"type": "array", "items": {
+            "type": "object", "properties": {"typed": {"type": "string"}, "meant": {"type": "string"}},
+            "required": ["typed", "meant"], "additionalProperties": False}},
     }
     return {"type": "object", "properties": top, "required": list(top), "additionalProperties": False}
 
@@ -59,7 +66,7 @@ def _instructions(questions):
 Fields:
 {fields}
 
-readings: one entry for each field the reply gives information about. Always include the field in "question_asked", if there is one.
+readings: one entry for each field the reply gives information about. Always include the field in "question_asked", if there is one. Whenever the patient mentions something physical that bothers them, also add a "symptoms" entry, whichever question was asked.
 - status "answered": the reply clearly answers it.
 - status "none": only for a text field, when the patient says there is nothing to report.
 - status "unclear": it is vague, off topic, compares with another day, or needs a guess. Never turn words such as "awful" or "mild" into a number for a number or hours field.
@@ -68,7 +75,8 @@ readings: one entry for each field the reply gives information about. Always inc
 - value: the number for scale, number and hours fields, otherwise null. If the patient corrects themselves, use the final number. Give the number they said even when it is out of range.
 - start, end, awake_hours: only when sleep is given as times. Use the 24-hour clock, such as "22:15" and "05:45". Assume a normal night if they don't say am or pm. awake_hours is time awake in between, or null. Then leave value null; do not do the arithmetic.
 - quote: the exact words from the reply that you relied on, copied character for character. For a text field, copy everything the patient says about the symptom, including where it is, how bad it is and how long it has lasted, and leave out any question.
-Do not put a symptom under pain, or a mood under symptoms.
+- adds: only matters for a text field when stage is "confirming". true if the patient adds something to what is already in summary_so_far, false if the new words replace it.
+Do not put a symptom under pain, or a mood under symptoms. Swear words are fine: read past them for the meaning. "I feel like shit" is a mood.
 
 agrees_with_summary: only matters when stage is "confirming". "yes" if they accept the summary, "no" if they say something is wrong, otherwise "unclear". When something is wrong, add a reading with status "answered" for each field they correct, using the new value and not the old one. Add no reading for fields they don't mention.
 
@@ -76,15 +84,23 @@ emergency: "medical" if the patient describes, in any words, something that may 
 
 medical_question: if the patient asks for medical advice, a cause, or anything about medicine, copy their question exactly. Otherwise null.
 
+intent: what the patient is doing.
+- "answer": they are answering, even if it is vague, or talking about their health, feelings or care. Use this whenever you are unsure.
+- "needs_help": they don't understand the question, or ask what it means or why it is asked.
+- "frustrated": they are only complaining or swearing at the chat, and not telling you how they feel.
+- "off_topic": the reply has nothing to do with the question, their health, their feelings or their care, such as sport, jokes, news or requests for other help.
+
+typos: words in a health reply that are misspelled, or that are a real but wrong word which looks or sounds like the one they clearly meant, such as "couf" for "cough". Give the word exactly as typed and the word they meant. Look at every word, not only the misspelled ones: once the typos are fixed, the whole phrase must be something a patient would really say. In "a runy noise", both words are wrong, because they meant "a runny nose". Do not list missing apostrophes, capital letters, grammar, slang, short forms or swear words, and never swap a plain word for a medical one. Leave the list empty if there are none or you are unsure. Always keep the patient's own spelling in quote.
+
 Answer with JSON only."""
 
 
-def _post(body, tries=4):
+def _post(body, tries=3):
     base = os.getenv("AI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
     headers = {"Authorization": f"Bearer {os.getenv('AI_API_KEY', '')}"}
     for attempt in range(tries):
         try:
-            r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=30)
+            r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=TIMEOUT)
         except httpx.HTTPError as e:
             if attempt < tries - 1:  # free services are sometimes slow, so try again
                 time.sleep(2 ** attempt)
@@ -149,10 +165,15 @@ def tidy(data, questions):
             r[k] = r[k] if isinstance(r.get(k), str) and r[k].lower() not in NOTHING else None
         for k in ("value", "awake_hours"):
             r[k] = _number(r.get(k))
+        r["adds"] = r.get("adds") is True
     ask = data.get("medical_question")
+    typos = [{"typed": t["typed"], "meant": t["meant"]} for t in data.get("typos") or []
+             if isinstance(t, dict) and isinstance(t.get("typed"), str) and isinstance(t.get("meant"), str)]
     return {
         "readings": readings,
+        "typos": typos,
         "agrees_with_summary": data.get("agrees_with_summary"),
         "emergency": data.get("emergency") if data.get("emergency") in ("medical", "crisis") else "none",
+        "intent": data.get("intent") if data.get("intent") in INTENTS else "answer",
         "medical_question": ask if isinstance(ask, str) and ask.strip().lower() not in NOTHING else None,
     }
