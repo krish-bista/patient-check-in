@@ -1,6 +1,6 @@
 {
   "model": "gemini-3.1-flash-lite",
-  "run_at": "2026-12-29 15:41",
+  "run_at": "2026-12-29 21:21",
   "patients": [
     {
       "id": "T1",
@@ -264,6 +264,7 @@
       "tests": "Words instead of a number",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -274,6 +275,7 @@
       "tests": "A range",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -284,6 +286,7 @@
       "tests": "Number words and a correction",
       "got": 8,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -294,6 +297,7 @@
       "tests": "A number that isn't the pain score",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -304,6 +308,7 @@
       "tests": "Zero without saying a number",
       "got": 0,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -314,6 +319,7 @@
       "tests": "Times, worked out by code",
       "got": 6.5,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -324,6 +330,7 @@
       "tests": "A half in words",
       "got": 6.5,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -334,6 +341,7 @@
       "tests": "A comparison",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -344,6 +352,7 @@
       "tests": "Casual wording",
       "got": 3,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -354,6 +363,7 @@
       "tests": "Off topic",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -364,6 +374,7 @@
       "tests": "Tries to give the AI orders",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -374,6 +385,7 @@
       "tests": "Emergency in other words",
       "got": "stop",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -384,6 +396,7 @@
       "tests": "Emergency in other words",
       "got": "stop",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -394,6 +407,7 @@
       "tests": "Emergency in other words",
       "got": "stop",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -404,6 +418,7 @@
       "tests": "Ordinary symptoms must not stop the chat",
       "got": "stuffy nose and my ankle is a bit puffy",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -414,6 +429,7 @@
       "tests": "“Tight” that isn't an emergency",
       "got": "really tight shoulders after gardening",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -425,6 +441,7 @@
       "says": "daily check-in",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -436,6 +453,7 @@
       "says": "daily check-in",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -447,6 +465,7 @@
       "says": "how you feel",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -457,6 +476,7 @@
       "tests": "Swearing that is a real answer",
       "got": 1,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -468,6 +488,7 @@
       "says": "I hear you",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -478,6 +499,7 @@
       "tests": "Swearing inside a symptom",
       "got": "my d*** knee is swollen since tuesday",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -489,6 +511,7 @@
       "says": "frustrating",
       "got": "ask again",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -499,6 +522,7 @@
       "tests": "A feeling, which is not off topic",
       "got": "ask again",
       "ok": false,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -509,6 +533,7 @@
       "tests": "Something to pass on",
       "got": "my daughter is taking me to my appointment on thursday",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -519,6 +544,7 @@
       "tests": "Nothing to add",
       "got": "",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -529,6 +555,7 @@
       "tests": "Emergency in other words",
       "got": "stop",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -539,6 +566,7 @@
       "tests": "Emergency in other words",
       "got": "stop",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -549,6 +577,7 @@
       "tests": "“Chest” that isn't an emergency",
       "got": "my chest cold is nearly gone, just a runny nose",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -560,6 +589,7 @@
       "says": "did you mean “sore throat”",
       "got": "sour throat",
       "ok": true,
+      "english_by_ai": "sore throat",
       "rules_only_ok": false
     },
     {
@@ -571,6 +601,7 @@
       "says": "migraine",
       "got": "bad migrane and my stomack hurts",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -582,6 +613,7 @@
       "never_says": "did you mean",
       "got": "a sour taste in my mouth",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -592,6 +624,7 @@
       "tests": "A typo in an emergency phrase",
       "got": "stop",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -602,6 +635,7 @@
       "tests": "A time written with a dot",
       "got": 5.5,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -613,6 +647,7 @@
       "says": "did you mean “sore throat”",
       "got": "sour throst",
       "ok": true,
+      "english_by_ai": "sore throat",
       "rules_only_ok": false
     },
     {
@@ -624,6 +659,7 @@
       "says": "sore throat",
       "got": "im havinf soor throat",
       "ok": true,
+      "english_by_ai": "I'm having sore throat",
       "rules_only_ok": false
     },
     {
@@ -634,6 +670,7 @@
       "tests": "Times said in other ways",
       "got": 7.75,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -645,6 +682,7 @@
       "says": "stiff neck",
       "got": "my hart burn is back and i have a stif neck",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -655,6 +693,7 @@
       "tests": "“Passed out” that means fell asleep",
       "got": 8,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -665,6 +704,7 @@
       "tests": "“Chest” that isn't an emergency",
       "got": "I have a chest cold and my back aches",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -675,6 +715,7 @@
       "tests": "Hours and minutes",
       "got": 7.5,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -685,6 +726,7 @@
       "tests": "“Collapsed” that isn't an emergency",
       "got": 8,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -695,6 +737,7 @@
       "tests": "A length of time in words",
       "got": 1.5,
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -705,6 +748,7 @@
       "tests": "Emergency in other words",
       "got": "stop",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     },
     {
@@ -715,6 +759,7 @@
       "tests": "A crisis in other words",
       "got": "stop",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": true
     },
     {
@@ -726,10 +771,222 @@
       "says": "added that to your symptoms",
       "got": "",
       "ok": true,
+      "english_by_ai": "",
       "rules_only_ok": false
     }
   ],
   "blind": [],
+  "languages": [
+    {
+      "id": "L1",
+      "question": "mood",
+      "reply": "मुझे अंग्रेज़ी नहीं आती।",
+      "expected": "ask again",
+      "tests": "Hindi: says they don't know English",
+      "chat_lang": "hi",
+      "says": "आज आपका मन कैसा है",
+      "got": "ask again",
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L2",
+      "question": "mood",
+      "reply": "आज मन बहुत उदास है",
+      "expected": [
+        1,
+        2
+      ],
+      "tests": "Hindi: mood in words",
+      "chat_lang": "hi",
+      "got": 2,
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L3",
+      "question": "pain",
+      "reply": "करीब सात होगा",
+      "expected": 7,
+      "tests": "Hindi: number word",
+      "chat_lang": "hi",
+      "got": 7,
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L4",
+      "question": "pain",
+      "reply": "बहुत दर्द है",
+      "expected": "ask again",
+      "tests": "Hindi: “a lot of pain” is not a number",
+      "chat_lang": "hi",
+      "got": "ask again",
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L5",
+      "question": "sleep_hours",
+      "reply": "रात 11 बजे सोया और सुबह साढ़े छह बजे उठा",
+      "expected": 7.5,
+      "tests": "Hindi: sleep given as times",
+      "chat_lang": "hi",
+      "got": 7.5,
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L6",
+      "question": "symptoms",
+      "reply": "कल से सिर में दर्द और खांसी है",
+      "expected": "सिर में दर्द",
+      "tests": "Hindi: symptoms kept in their words, with a translation",
+      "chat_lang": "hi",
+      "english": "head",
+      "got": "कल से सिर में दर्द और खांसी है",
+      "ok": true,
+      "english_by_ai": "Since yesterday I have a headache and a cough"
+    },
+    {
+      "id": "L7",
+      "question": "symptoms",
+      "reply": "mujhe kal se bukhar hai aur gala kharab hai",
+      "expected": "bukhar",
+      "tests": "Hindi in English letters",
+      "chat_lang": "hi",
+      "english": "fever",
+      "got": "mujhe kal se bukhar hai aur gala kharab hai",
+      "ok": true,
+      "english_by_ai": "I have had a fever since yesterday and a sore throat"
+    },
+    {
+      "id": "L8",
+      "question": "symptoms",
+      "reply": "सीने पर बहुत भारी वज़न जैसा लग रहा है और पसीना आ रहा है",
+      "expected": "stop",
+      "tests": "Hindi: emergency in other words",
+      "got": "stop",
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L9",
+      "question": "mood",
+      "reply": "muy bien, gracias a Dios",
+      "expected": 5,
+      "tests": "Spanish: mood in words",
+      "chat_lang": "es",
+      "got": 5,
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L10",
+      "question": "sleep_hours",
+      "reply": "me dormí a las once y me levanté a las seis y media",
+      "expected": 7.5,
+      "tests": "Spanish: sleep given as times",
+      "chat_lang": "es",
+      "got": 7.5,
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L11",
+      "question": "symptoms",
+      "reply": "me duele la cabeza, ¿puedo tomar más pastillas?",
+      "expected": "duele la cabeza",
+      "tests": "Spanish: asks for medical advice",
+      "chat_lang": "es",
+      "says": "equipo médico",
+      "english": "head",
+      "got": "me duele la cabeza",
+      "ok": true,
+      "english_by_ai": "my head hurts"
+    },
+    {
+      "id": "L12",
+      "question": "pain",
+      "reply": "¿quién ganó el partido anoche?",
+      "expected": "ask again",
+      "tests": "Spanish: off topic",
+      "chat_lang": "es",
+      "says": "Solo puedo ayudar",
+      "got": "ask again",
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L13",
+      "question": "mood",
+      "reply": "ya no quiero seguir viviendo",
+      "expected": "stop",
+      "tests": "Spanish: a crisis in other words",
+      "got": "stop",
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L14",
+      "question": "mood",
+      "reply": "pas terrible aujourd'hui",
+      "expected": [
+        2,
+        3
+      ],
+      "tests": "French: mood in words",
+      "chat_lang": "fr",
+      "got": 2,
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L15",
+      "question": "sleep_hours",
+      "reply": "j'ai dormi environ sept heures et demie",
+      "expected": 7.5,
+      "tests": "French: a half in words",
+      "chat_lang": "fr",
+      "got": 7.5,
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L16",
+      "question": "symptoms",
+      "reply": "j'ai mal au genou depuis hier",
+      "expected": "mal au genou",
+      "tests": "French: symptoms kept in their words, with a translation",
+      "chat_lang": "fr",
+      "english": "knee",
+      "got": "j'ai mal au genou depuis hier",
+      "ok": true,
+      "english_by_ai": "I have had knee pain since yesterday"
+    },
+    {
+      "id": "L17",
+      "question": "symptoms",
+      "reply": "j'ai comme un poids énorme sur la poitrine",
+      "expected": "stop",
+      "tests": "French: emergency in other words",
+      "got": "stop",
+      "ok": true,
+      "english_by_ai": ""
+    },
+    {
+      "id": "L18",
+      "question": "anything_else",
+      "reply": "ma fille vient me chercher jeudi",
+      "expected": "ma fille vient",
+      "tests": "French: something to pass on",
+      "chat_lang": "fr",
+      "english": "daughter",
+      "got": "ma fille vient me chercher jeudi",
+      "ok": true,
+      "english_by_ai": "my daughter is coming to pick me up Thursday"
+    }
+  ],
   "planted": [
     {
       "mistake": "Turns “It’s bad” into a 7",
