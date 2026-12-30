@@ -232,7 +232,7 @@ class CheckIn:
             hit = hit or next(filter(None, map(safety.find_phrase, heard)), None)
         if hit:
             note(f"Safety rule: found {'an emergency phrase' if secret else f'“{hit[1]}”'}. Stopped before any AI was used.")
-            self._follow(languages.of_phrase(hit[1]), note)
+            self._follow(languages.of_phrase(hit[1], safety.ENGLISH), note)
             return self._halt(hit[0], text, "phrase")
         note("Safety rule: no emergency phrase.")
         if not secret:
@@ -795,7 +795,7 @@ class CheckIn:
         step = {"reply": "(sign-in reply)" if self.stage in SIGN_IN else words, "question": self.current or "summary",
                 "steps": [f"Safety rule: found {'an emergency phrase' if private else f'“{hit[1]}”'}. Stopped before any AI was used."]}
         self.log.append(step)
-        self._follow(languages.of_phrase(hit[1]), step["steps"].append)
+        self._follow(languages.of_phrase(hit[1], safety.ENGLISH), step["steps"].append)
         return self._halt(hit[0], words, found_by)
 
     def _halt(self, kind, words, found_by):

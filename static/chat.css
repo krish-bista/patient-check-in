@@ -140,7 +140,7 @@ details.record{margin-top:16px;padding:0 16px;border-color:var(--control)}
 details.record[open]{padding-bottom:16px}
 .stop{padding:20px 16px;border-radius:20px;background:var(--danger);color:var(--on-danger)}
 .stop h2{font-size:min(2.1rem,48px);line-height:1.15;letter-spacing:-.02em;text-wrap:balance}
-.stop.crisis h2{font-size:min(1.7rem,40px)}
+.stop.crisis h2{font-size:min(1.7rem,40px,10cqi)}
 .stop h2:lang(hi){line-height:1.35}  /* Hindi has marks above and below the line */
 .stop h2:focus-visible{outline:0;box-shadow:none}  /* focus only marks the place: there is nothing to press */
 .stop p{margin:16px 0 0}
@@ -196,7 +196,7 @@ dialog fieldset button[aria-pressed=true]:not(:disabled):hover{background:var(--
 .big .hours .row{gap:.4rem}
 .big .hours .row button{width:76px;height:76px}
 .big .hours{padding:12px}
-.big .hours output{font-size:1.25rem}
+.big .hours output{font-size:clamp(.9rem,calc((100cqi - 176px - .8rem)/5.2),1.25rem)}
 .big .hours input{height:76px}
 .big .hours input::-webkit-slider-thumb{width:56px;height:56px;margin-top:-23px}
 .big .hours input::-moz-range-thumb{width:46px;height:46px}
@@ -221,6 +221,14 @@ dialog fieldset button[aria-pressed=true]:not(:disabled):hover{background:var(--
 /* On a short screen, a fifth row in the summary should not push the main button far away. */
 @media(max-height:700px){.sum li{min-height:48px;padding:0}.sum button{min-height:48px}}
 /* ---- large text in a narrow column: stack things before a word has to break ---- */
+/* The smallest phones. */
+@container(max-width:300px){
+  .sum li{grid-template-columns:4.6rem 1fr auto;gap:0 8px}
+  .big .sum li{column-gap:4px}
+  .big .sum button{padding-inline:.2rem}
+  .faces{gap:4px}
+  .faces button{padding-inline:1px;font-size:.72rem}
+}
 @container(max-width:14em){
   .faces{grid-template-columns:1fr}
   .faces button{flex-direction:row;justify-content:flex-start;gap:1rem;min-height:60px;padding:.3rem 1rem;font-size:1rem}
@@ -228,6 +236,7 @@ dialog fieldset button[aria-pressed=true]:not(:disabled):hover{background:var(--
   .faces svg{width:1.8rem;height:1.8rem}
   .hours .row{flex-wrap:wrap}
   .hours output{flex:0 0 100%;order:-1;font-size:1.7rem}
+  .big .hours output{font-size:1.25rem}
   .sum li{grid-template-columns:1fr auto}
   .sum span,.sum b{grid-column:1}
   .sum button{grid-column:2;grid-row:1/3}

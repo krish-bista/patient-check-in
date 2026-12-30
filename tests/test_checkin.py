@@ -1681,3 +1681,22 @@ def test_numbers_and_slider_wait_until_a_reply_is_not_understood(web):
     chat.reader = no_ai
     assert web("reply", text="a fair bit")["show_picker"]
     assert not web("choose", value=8)["show_picker"]
+
+
+@pytest.mark.parametrize("lang,text,stops", [("en", "I overdosed", True), ("en", "I took an overdose", True), ("fr", "overdose", True),
+                                             ("hi", "overdose", True), ("en", "I overslept", False)])
+def test_an_emergency_word_shared_by_two_languages_keeps_the_language(lang, text, stops):
+    chat = CheckIn(reader=lambda *_: form(), lang=lang)
+    chat.start()
+    out = chat.reply(text)
+    assert (chat.stage == "stopped") is stops and chat.lang == lang
+    if stops:
+        assert out == [chat._t(safety.EMERGENCY_MESSAGE)]
+
+
+def test_an_emergency_in_one_other_language_still_changes_the_chat():
+    for text, lang in (("sobredosis", "es"), ("crise cardiaque", "fr"), ("quiero morir", "es"), ("behosh", "hi")):
+        chat = CheckIn(reader=lambda *_: form())
+        chat.start()
+        chat.reply(text)
+        assert chat.stage == "stopped" and chat.lang == lang, text
